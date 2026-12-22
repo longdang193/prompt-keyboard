@@ -16,9 +16,10 @@ public final class MainActivity extends Activity {
     private final ThreadPoolExecutor worker=(ThreadPoolExecutor)Executors.newFixedThreadPool(2);
     private final Handler main=new Handler(Looper.getMainLooper());
     private AiClient.Call testCall;private Future<?> testFuture;private Runnable testDeadline;private long screenGeneration=0;
+    private ReleaseUpdate.Call updateCall;private Future<?> updateFuture;private Runnable updateDeadline;
     @Override public void onCreate(Bundle b){super.onCreate(b);store=new Store(this);route(getIntent());}
     @Override public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);route(i);}
-    @Override public void onDestroy(){cancelTest();worker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){cancelWork();worker.shutdownNow();super.onDestroy();}
     private void route(Intent i){String page=i.getStringExtra("page");if("settings".equals(page))providers();else if("snippets".equals(page))manager();else if("new".equals(page))edit(null);else home();}
     private void clearTest(){
         if(testDeadline!=null){main.removeCallbacks(testDeadline);testDeadline=null;}
@@ -30,8 +31,18 @@ public final class MainActivity extends Activity {
         if(testFuture!=null){testFuture.cancel(true);worker.purge();}
         clearTest();
     }
+    private void clearUpdate(){
+        if(updateDeadline!=null){main.removeCallbacks(updateDeadline);updateDeadline=null;}
+        updateCall=null;updateFuture=null;
+    }
+    private void cancelWork(){
+        cancelTest();
+        if(updateCall!=null)updateCall.cancelAsync();
+        if(updateFuture!=null){updateFuture.cancel(true);worker.purge();}
+        clearUpdate();
+    }
     private void base(String title,String subtitle){
-        cancelTest();ui=new Ui(this,store.appearance());
+        cancelWork();ui=new Ui(this,store.appearance());
         ScrollView scroll=new ScrollView(ui.c);scroll.setFillViewport(true);scroll.setBackgroundColor(ui.colors.bg);
         root=ui.column();LinearLayout header=ui.column();header.setBackgroundColor(ui.colors.surface);
         header.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));ui.add(header,ui.text(title,24,ui.colors.text,true));ui.gap(header,6);ui.add(header,ui.small(subtitle));ui.add(root,header);
@@ -46,10 +57,13 @@ public final class MainActivity extends Activity {
         ui.add(body,ui.card("1. Enable Prompt Keyboard","Open Android keyboard settings and enable Prompt Keyboard.",ui.colors.surface,()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));ui.gap(body,8);
         ui.add(body,ui.card("2. Switch keyboards","Choose Prompt Keyboard when you want an AI action or snippet.",ui.colors.surface,()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker()));ui.gap(body,12);
         ui.pair(body,ui.button("AI providers",true,this::providers),ui.button("Manage snippets",false,this::manager));
-        ui.add(body,ui.button("Appearance · "+store.appearance().label,false,()->{
+        ui.pair(body,ui.button("Appearance · "+store.appearance().label,false,()->{
             if(demo!=null)demoText=demo.getText().toString();
             appearance(this::home);
-        }));ui.gap(body,8);
+        }),ui.button("App updates",false,()->{
+            if(demo!=null)demoText=demo.getText().toString();
+            updates(this::home);
+        }));
         ui.add(body,ui.small("TRY IT HERE · This draft is not sent anywhere unless you choose an AI action."));
         demo=ui.field("Type a test draft",demoText,false,true);ui.gap(body,8);ui.add(body,demo);ui.gap(body,8);
         ui.add(body,ui.button("Focus draft & choose keyboard",false,()->{demo.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();}));
@@ -62,7 +76,8 @@ public final class MainActivity extends Activity {
             String desc=v==Core.Provider.OPENAI?"Use your own OpenAI API key.":v==Core.Provider.GEMINI?"Use your own Google Gemini API key.":"Use an HTTPS OpenAI-compatible endpoint, e.g. 9Router.";
             ui.add(body,ui.card(v.label,desc,ui.colors.surface,()->configure(v)));ui.gap(body,10);
         }
-        ui.add(body,ui.button("Appearance · "+store.appearance().label,false,()->appearance(this::providers)));ui.gap(body,8);
+        ui.pair(body,ui.button("Appearance · "+store.appearance().label,false,()->appearance(this::providers)),
+            ui.button("App updates",false,()->updates(this::providers)));
         ui.add(body,ui.button(getIntent().hasExtra("page")?"Back to keyboard":"Back",false,()->{if(getIntent().hasExtra("page"))finish();else home();}));
     }
     private void appearance(Runnable back){
@@ -75,6 +90,55 @@ public final class MainActivity extends Activity {
                     if(store.appearance()!=mode){store.saveAppearance(mode);appearance(back);}
                 }));ui.gap(body,8);
         }
+        ui.add(body,ui.button("Back",false,back));
+    }
+    private String installedVersion(){
+        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(Exception e){return null;}
+    }
+    private void openRelease(String url){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+        catch(ActivityNotFoundException e){Toast.makeText(this,"No browser available.",Toast.LENGTH_SHORT).show();}
+    }
+    private void updates(Runnable back){
+        base("App updates","Check the latest public GitHub release.");
+        String installed=installedVersion();
+        ui.line(body,"Installed version",installed==null?"Unknown":installed);
+        ui.add(body,ui.small("Checks only when requested. No API key, drafts or saved snippets are sent."));ui.gap(body,8);
+        TextView status=ui.small("Check to see whether a newer version is available.");ui.add(body,status);ui.gap(body,8);
+        LinearLayout result=ui.column();ui.add(body,result);
+        TextView check=ui.button("Check for updates",true,()->{});
+        check.setOnClickListener(v->{
+            if(updateCall!=null)return;
+            result.removeAllViews();status.setText("Checking GitHub…");check.setEnabled(false);check.setAlpha(.5f);
+            final long token=++screenGeneration,started=System.nanoTime();
+            ReleaseUpdate.Call req=new ReleaseUpdate.Call();updateCall=req;
+            Runnable enable=()->{check.setEnabled(true);check.setAlpha(1f);};
+            updateDeadline=()->{if(token==screenGeneration&&updateCall==req){
+                cancelWork();status.setText("Update check timed out. Try again.");enable.run();
+            }};
+            main.postDelayed(updateDeadline,ReleaseUpdate.DEADLINE_MS);
+            updateFuture=worker.submit(()->{
+                try{
+                    long budget=ReleaseUpdate.DEADLINE_MS-TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
+                    ReleaseUpdate.Result found=req.check(installed,budget);
+                    main.post(()->{if(token!=screenGeneration)return;clearUpdate();enable.run();status.setText(found.summary());
+                        if(found.canDownload()){
+                            ui.add(result,ui.button("Download APK",true,()->openRelease(found.downloadUrl)));ui.gap(result,8);
+                            ui.add(result,ui.small("Open the downloaded APK and confirm the update in Android. Keep the existing app installed."));ui.gap(result,8);
+                        }
+                        ui.add(result,ui.button("View release notes",false,()->openRelease(found.releaseUrl)));ui.gap(result,8);
+                    });
+                }catch(Exception e){main.post(()->{if(token==screenGeneration){
+                    clearUpdate();enable.run();status.setText(ReleaseUpdate.safeError(e));
+                }});}
+            });
+        });
+        try{ReleaseUpdate.Version.parse(installed);}catch(IllegalArgumentException ex){
+            check.setEnabled(false);check.setAlpha(.5f);status.setText("The installed version could not be compared. View releases instead.");
+        }
+        ui.add(body,check);ui.gap(body,8);
+        ui.add(body,ui.button("View all releases",false,()->openRelease(ReleaseUpdate.RELEASES)));ui.gap(body,8);
         ui.add(body,ui.button("Back",false,back));
     }
     private void configure(Core.Provider provider){

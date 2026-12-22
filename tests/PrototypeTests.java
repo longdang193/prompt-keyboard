@@ -171,6 +171,56 @@ public class PrototypeTests {
             check(contrast(p.onPrimary,p.primary)>=4.5&&contrast(p.onSelected,p.selected)>=4.5,"readable primary and selected actions, dark="+dark);
         }
     }
+    static String releaseFixture(String tag,String apk,String url,boolean draft,boolean prerelease)throws Exception{
+        return new JSONObject().put("tag_name",tag).put("draft",draft).put("prerelease",prerelease)
+            .put("assets",new JSONArray().put(new JSONObject().put("name",apk).put("state","uploaded")
+                .put("size",49649).put("browser_download_url",url))).toString();
+    }
+    static void updateTests()throws Exception{
+        String expected=ReleaseUpdate.RELEASES+"/download/v0.2.10/PromptKeyboard-0.2.10.apk";
+        String fixture=releaseFixture("v0.2.10","PromptKeyboard-0.2.10.apk",expected,false,false);
+        ReleaseUpdate.Result newer=ReleaseUpdate.parse("0.2.9",fixture);
+        check(newer.canDownload()&&newer.downloadUrl.equals(expected)&&newer.releaseUrl.equals(ReleaseUpdate.RELEASES+"/tag/v0.2.10"),"numeric release version and exact matching asset");
+        check(!ReleaseUpdate.parse("0.2.10",fixture).newer()&&!ReleaseUpdate.parse("0.2.10",fixture).canDownload(),"equal version is up to date");
+        check(!ReleaseUpdate.parse("0.3.0",fixture).canDownload()&&ReleaseUpdate.parse("0.3.0",fixture).comparison<0,"never offers downgrade");
+        check(ReleaseUpdate.Version.parse("1.0.0").compareTo(ReleaseUpdate.Version.parse("0.99.99"))>0,"major version comparison");
+        for(String invalid:new String[]{"","v0.2.10-beta","../../0.2.10","0.02.10","0.2.9999999999"}){
+            reject(()->ReleaseUpdate.Version.parse(invalid),"invalid stable version rejected: "+invalid);
+        }
+        for(String invalidUrl:new String[]{"https://example.com/PromptKeyboard-0.2.10.apk",expected+"?redirect=x",expected.replace("https:","http:")}){
+            ReleaseUpdate.Result unsafe=ReleaseUpdate.parse("0.2.9",releaseFixture("v0.2.10","PromptKeyboard-0.2.10.apk",invalidUrl,false,false));
+            check(unsafe.newer()&&!unsafe.canDownload()&&unsafe.releaseUrl.startsWith(ReleaseUpdate.RELEASES),"untrusted asset URL not offered");
+        }
+        ReleaseUpdate.Result missing=ReleaseUpdate.parse("0.2.9",releaseFixture("v0.2.10","different.apk",expected,false,false));
+        check(missing.newer()&&!missing.canDownload()&&missing.summary().contains("isn’t listed"),"missing APK falls back to release notes");
+        for(boolean draft:new boolean[]{false,true}){
+            try{ReleaseUpdate.parse("0.2.9",releaseFixture("v0.2.10","PromptKeyboard-0.2.10.apk",expected,draft,!draft));throw new AssertionError();}
+            catch(IllegalArgumentException e){check(true,"draft or prerelease not offered");}
+        }
+        nextStatus=200;nextResponse=fixture;nextStall=false;
+        check(new ReleaseUpdate.Call().check("0.2.9",ReleaseUpdate.DEADLINE_MS).canDownload()
+            &&fake.getURL().toString().equals(ReleaseUpdate.LATEST_API)&&fake.getRequestMethod().equals("GET")
+            &&fake.getRequestProperty("Authorization")==null&&fake.getRequestProperty("x-goog-api-key")==null
+            &&fake.body.size()==0&&fake.disconnected,"anonymous GET only to fixed release API");
+        for(int status:new int[]{302,403,404,429,503}){
+            nextStatus=status;
+            try{new ReleaseUpdate.Call().check("0.2.9",ReleaseUpdate.DEADLINE_MS);throw new AssertionError();}
+            catch(ReleaseUpdate.Failure e){check(fake.disconnected,"update HTTP "+status+" safely fails without redirect or retry");}
+        }
+        nextStatus=200;nextResponse="not JSON";
+        try{new ReleaseUpdate.Call().check("0.2.9",ReleaseUpdate.DEADLINE_MS);throw new AssertionError();}
+        catch(JSONException e){check(ReleaseUpdate.safeError(e).contains("release information")&&fake.disconnected,"malformed metadata is safely reported");}
+        nextResponse="x".repeat(256*1024+1);
+        try{new ReleaseUpdate.Call().check("0.2.9",ReleaseUpdate.DEADLINE_MS);throw new AssertionError();}
+        catch(ReleaseUpdate.Failure e){check(e.getMessage().contains("too large")&&fake.disconnected,"oversized release metadata bounded");}
+        FakeConnection previous=fake;
+        ReleaseUpdate.Call cancelled=new ReleaseUpdate.Call();cancelled.cancelAsync();
+        try{cancelled.check("0.2.9",ReleaseUpdate.DEADLINE_MS);throw new AssertionError();}
+        catch(ReleaseUpdate.Failure e){check(fake==previous,"cancelled update check sends no request");}
+        try{new ReleaseUpdate.Call().check("0.2.9",0);throw new AssertionError();}
+        catch(ReleaseUpdate.Failure e){check(fake==previous,"expired update check sends no request");}
+        nextResponse=null;nextStatus=200;
+    }
     public static void main(String[] args)throws Exception{
         Core.Draft whole=new Core.Draft("Ich warte für dich.",19,19);
         check(whole.source().equals("Ich warte für dich.")&&whole.replaceStart()==0&&whole.replaceEnd()==19,"whole draft range");
@@ -258,6 +308,7 @@ public class PrototypeTests {
         workflowTests(open);
         snippetTests();
         appearanceTests();
+        updateTests();
         deadlineTests(open);
         System.out.println("TOTAL PASSED: "+passed);
     }
