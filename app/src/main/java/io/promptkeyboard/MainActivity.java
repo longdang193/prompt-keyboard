@@ -13,14 +13,23 @@ import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
     private Ui ui;private Store store;private LinearLayout root,body;private EditText demo;
-    private final ExecutorService worker=Executors.newFixedThreadPool(2);
+    private final ThreadPoolExecutor worker=(ThreadPoolExecutor)Executors.newFixedThreadPool(2);
     private final Handler main=new Handler(Looper.getMainLooper());
-    private AiClient.Call testCall;private long screenGeneration=0;
+    private AiClient.Call testCall;private Future<?> testFuture;private Runnable testDeadline;private long screenGeneration=0;
     @Override public void onCreate(Bundle b){super.onCreate(b);ui=new Ui(this);store=new Store(this);route(getIntent());}
     @Override public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);route(i);}
     @Override public void onDestroy(){cancelTest();worker.shutdownNow();super.onDestroy();}
     private void route(Intent i){String page=i.getStringExtra("page");if("settings".equals(page))providers();else if("snippets".equals(page))manager();else if("new".equals(page))edit(null);else home();}
-    private void cancelTest(){screenGeneration++;if(testCall!=null){AiClient.Call prior=testCall;testCall=null;new Thread(prior::cancel,"prompt-test-cancel").start();}}
+    private void clearTest(){
+        if(testDeadline!=null){main.removeCallbacks(testDeadline);testDeadline=null;}
+        testCall=null;testFuture=null;
+    }
+    private void cancelTest(){
+        screenGeneration++;
+        if(testCall!=null)testCall.cancelAsync();
+        if(testFuture!=null){testFuture.cancel(true);worker.purge();}
+        clearTest();
+    }
     private void base(String title,String subtitle){
         cancelTest();ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Ui.BG);
         root=ui.column();LinearLayout header=ui.column();header.setBackgroundColor(android.graphics.Color.WHITE);
@@ -73,10 +82,14 @@ public final class MainActivity extends Activity {
         ui.pair(body,ui.button("Test connection",true,()->{
             Core.Config config=read.get();if(config==null)return;cancelTest();long token=screenGeneration;
             status.setText("Testing with a short sample request…");AiClient.Call req=new AiClient.Call();testCall=req;
-            worker.submit(()->{try{req.run(config,new Core.Action("Connection test","Reply with OK only.",false),"Hello");
-                    main.post(()->{if(token==screenGeneration){testCall=null;status.setText("Connection successful.");}});}
-                catch(Exception e){main.post(()->{if(token==screenGeneration){testCall=null;status.setText(AiClient.safeError(e));}});}});
-            main.postDelayed(()->{if(token==screenGeneration&&testCall==req){cancelTest();status.setText("Connection test timed out.");}},45000);
+            final long started=System.nanoTime();
+            testDeadline=()->{if(token==screenGeneration&&testCall==req){cancelTest();status.setText("Connection test timed out.");}};
+            main.postDelayed(testDeadline,RequestFlow.DEADLINE_MS);
+            testFuture=worker.submit(()->{try{
+                    long budget=RequestFlow.DEADLINE_MS-TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
+                    req.run(config,new Core.Action("Connection test","Reply with OK only.",false),"Hello",budget);
+                    main.post(()->{if(token==screenGeneration){clearTest();status.setText("Connection successful.");}});}
+                catch(Exception e){main.post(()->{if(token==screenGeneration){clearTest();status.setText(AiClient.safeError(e));}});}});
         }),ui.button("Save provider",true,()->{
             Core.Config config=read.get();if(config==null)return;
             try{store.save(config);key.setText("");Toast.makeText(this,"Provider saved",Toast.LENGTH_SHORT).show();if(getIntent().hasExtra("page"))finish();else providers();}
@@ -96,16 +109,15 @@ public final class MainActivity extends Activity {
         ui.add(body,ui.button("+ New snippet",true,()->edit(null)));ui.gap(body,10);
         LinearLayout items=ui.column();ui.add(body,items);
         Runnable render=()->{
-            items.removeAllViews();String q=search.getText().toString().trim();
-            List<Store.Snippet> entries;try{entries=store.snippets();}catch(RuntimeException e){ui.add(items,ui.small("Saved snippets could not be read."));return;}
-            entries.sort(Comparator.comparing((Store.Snippet s)->!s.favorite).thenComparing(s->s.title.toLowerCase(Locale.ROOT)));
-            for(Store.Snippet s:entries)if(s.matches(q)){ui.add(items,ui.card((s.favorite?"★ ":"")+s.title+(s.action?" · AI action":""),s.category+" · "+s.body,android.graphics.Color.WHITE,()->edit(s)));ui.gap(items,8);}
+            items.removeAllViews();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            List<SnippetCatalog.Snippet> entries;try{entries=store.sortedSnippets();}catch(RuntimeException e){ui.add(items,ui.small("Saved snippets could not be read."));return;}
+            for(SnippetCatalog.Snippet s:entries)if(s.matchesNormalized(q)){ui.add(items,ui.card((s.favorite?"★ ":"")+s.title+(s.action?" · AI action":""),s.category+" · "+s.body,android.graphics.Color.WHITE,()->edit(s)));ui.gap(items,8);}
             if(items.getChildCount()==0)ui.add(items,ui.small("No matching snippets."));
         };
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){render.run();}public void afterTextChanged(Editable e){}});
         render.run();ui.add(body,ui.button("Back",false,()->{if(getIntent().hasExtra("page"))finish();else home();}));
     }
-    private void edit(Store.Snippet existing){
+    private void edit(SnippetCatalog.Snippet existing){
         base(existing==null?"New snippet":"Edit snippet","Your snippet stays on this device.");
         EditText title=ui.field("Title",existing==null?"":existing.title,false,false);
         EditText category=ui.field("Category",existing==null?"":existing.category,false,false);
@@ -117,7 +129,7 @@ public final class MainActivity extends Activity {
         ui.pair(body,ui.button("Cancel",false,this::manager),ui.button("Save snippet",true,()->{
             String t=title.getText().toString().trim(),c=category.getText().toString().trim(),b=content.getText().toString();
             if(t.isEmpty()||b.trim().isEmpty()||t.length()>100||c.length()>80||b.length()>Core.MAX_TEXT){error.setText("Enter a title and text within the allowed length.");return;}
-            try{store.saveSnippet(new Store.Snippet(existing==null?UUID.randomUUID().toString():existing.id,t,c,b,favorite.isChecked(),action.isChecked()));manager();}
+            try{store.saveSnippet(new SnippetCatalog.Snippet(existing==null?UUID.randomUUID().toString():existing.id,t,c,b,favorite.isChecked(),action.isChecked()));manager();}
             catch(RuntimeException e){error.setText("Could not save snippet.");}
         }));
         if(existing!=null)ui.add(body,ui.button("Delete snippet",false,()->new AlertDialog.Builder(this).setTitle("Delete snippet?").setMessage(existing.title)

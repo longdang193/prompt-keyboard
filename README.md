@@ -2,7 +2,7 @@
 
 A native companion keyboard for Android 11 (API 30) and newer. It inserts local snippets and runs opt-in AI actions on a draft or selection. It is not a replacement for your regular typing keyboard.
 
-**Prototype 0.2.1.** Open [the standalone HTML demo](docs/demo.html) locally to try the flow without a phone or API key. The demo never contacts a provider; use dummy values only.
+**Prototype 0.2.2.** Open [the standalone HTML demo](docs/demo.html) locally to try the flow without a phone or API key. The demo never contacts a provider; use dummy values only.
 
 ## Try it on Android
 
@@ -41,7 +41,7 @@ The JVM tests also run without Android or real providers. Download **org.json:js
 JSON_JAR=/path/to/json-20240303.jar bash tests/run-host-tests.sh
 ```
 
-On a JRE-only machine, pass `ECJ_JAR` to the test command too. Host tests use mocked HTTPS and verify editor-snapshot decisions, request formatting, response validation, cancellation, retry policy and version selection. They do not prove compatibility with a specific editor, Android runtime, or a live provider.
+On a JRE-only machine, pass `ECJ_JAR` to the test command too. Host tests use mocked HTTPS and verify editor-snapshot decisions, request formatting, response validation, cancellation, retry policy, shared request deadlines, version selection and immutable snippet caching. They do not prove compatibility with a specific editor, Android runtime, or a live provider.
 
 ### Device smoke checklist
 

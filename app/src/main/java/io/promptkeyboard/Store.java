@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
-import org.json.*;
 import java.util.*;
 import java.security.KeyStore;
 import javax.crypto.*;
@@ -47,33 +46,16 @@ final class Store {
             .putString(prefix+"model",c.model).putString("active",c.provider.name()).commit())throw new Exception("Could not save");
     }
     void clearKey(Core.Provider v){p.edit().remove(v.name()+".secret").apply();}
-    static final class Snippet {
-        final String id,title,category,body; final boolean favorite,action;
-        Snippet(String id,String title,String category,String body,boolean favorite,boolean action){
-            this.id=id;this.title=title;this.category=category;this.body=body;this.favorite=favorite;this.action=action;
-        }
-        boolean matches(String q){return (title+" "+category+" "+body).toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT));}
+    private final SnippetCatalog catalog=new SnippetCatalog();
+    List<SnippetCatalog.Snippet> snippets(){return catalog.read(p.getString("snippets",null)).entries;}
+    List<SnippetCatalog.Snippet> sortedSnippets(){return catalog.read(p.getString("snippets",null)).sorted;}
+    void saveSnippet(SnippetCatalog.Snippet s){
+        List<SnippetCatalog.Snippet> all=new ArrayList<>(snippets());all.removeIf(x->x.id.equals(s.id));all.add(s);write(all);
     }
-    List<Snippet> snippets(){
-        ArrayList<Snippet> out=new ArrayList<>();
-        String raw=p.getString("snippets",null);
-        if(raw==null){
-            out.add(new Snippet("starter1","Friendly sign-off","Everyday","Vielen Dank und liebe Grüße!",true,false));
-            out.add(new Snippet("starter2","Code review","Work","Review the code. Identify root causes, fix issues and test changes.",false,false));
-            out.add(new Snippet("starter3","Professional tone","Work","Rewrite in a professional, concise tone. Keep the meaning.",false,true));
-            return out;
-        }
-        try{JSONArray a=new JSONArray(raw);for(int i=0;i<a.length();i++){JSONObject j=a.getJSONObject(i);
-            out.add(new Snippet(j.getString("id"),j.getString("title"),j.optString("category"),j.getString("body"),j.optBoolean("favorite"),j.optBoolean("action")));}}
-        catch(JSONException e){throw new IllegalStateException("Saved snippets could not be read.");}
-        return out;
+    void deleteSnippet(String id){
+        List<SnippetCatalog.Snippet> all=new ArrayList<>(snippets());all.removeIf(x->x.id.equals(id));write(all);
     }
-    void saveSnippet(Snippet s){List<Snippet> all=snippets();all.removeIf(x->x.id.equals(s.id));all.add(s);write(all);}
-    void deleteSnippet(String id){List<Snippet> all=snippets();all.removeIf(x->x.id.equals(id));write(all);}
-    private void write(List<Snippet> all){
-        JSONArray a=new JSONArray();
-        try{for(Snippet s:all){JSONObject j=new JSONObject();j.put("id",s.id);j.put("title",s.title);j.put("category",s.category);
-            j.put("body",s.body);j.put("favorite",s.favorite);j.put("action",s.action);a.put(j);}if(!p.edit().putString("snippets",a.toString()).commit())throw new IllegalStateException("Could not save snippets.");}
-        catch(JSONException e){throw new IllegalStateException("Could not save snippets.");}
+    private void write(List<SnippetCatalog.Snippet> all){
+        if(!p.edit().putString("snippets",SnippetCatalog.encode(all)).commit())throw new IllegalStateException("Could not save snippets.");
     }
 }

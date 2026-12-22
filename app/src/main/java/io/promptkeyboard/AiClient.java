@@ -8,6 +8,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import javax.net.ssl.HttpsURLConnection;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.TimeUnit;
 
 /** One HTTPS exchange. Retry policy is owned by RequestFlow. */
 final class AiClient {
@@ -94,31 +95,55 @@ final class AiClient {
     static final class Call {
         private final AtomicBoolean cancelled=new AtomicBoolean();
         private volatile HttpsURLConnection connection;
-        void cancel(){cancelled.set(true);HttpsURLConnection c=connection;if(c!=null)c.disconnect();}
+        private static void disconnectQuietly(HttpsURLConnection c){
+            try{c.disconnect();}catch(RuntimeException ignored){/* cleanup must not mask request result */}
+        }
+        // Mark cancellation on the caller thread before interrupting the worker. Disconnect can block.
+        void cancelAsync(){
+            if(!cancelled.compareAndSet(false,true))return;
+            HttpsURLConnection c=connection;
+            if(c!=null)new Thread(()->disconnectQuietly(c),"prompt-disconnect").start();
+        }
+        private long remaining(long deadline)throws IOException{
+            if(cancelled.get()||Thread.currentThread().isInterrupted())throw new IOException("Cancelled.");
+            long millis=TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime());
+            if(millis<=0)throw RequestFlow.deadline();
+            return millis;
+        }
         String run(Core.Config config,Core.Action action,String text)throws Exception{
-            if(cancelled.get())throw new IOException("Cancelled.");
+            return run(config,action,text,RequestFlow.DEADLINE_MS);
+        }
+        String run(Core.Config config,Core.Action action,String text,long budgetMillis)throws Exception{
+            if(budgetMillis<=0)throw RequestFlow.deadline();
+            long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(Math.min(budgetMillis,RequestFlow.DEADLINE_MS));
+            remaining(deadline);
             HttpsURLConnection c=(HttpsURLConnection)new URL(url(config)).openConnection();
             connection=c;
             try{
-                if(cancelled.get())throw new IOException("Cancelled.");
-                c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);
+                long left=remaining(deadline);
+                c.setInstanceFollowRedirects(false);c.setConnectTimeout((int)Math.min(15000,left));c.setReadTimeout((int)Math.min(30000,left));
                 c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");
                 if(config.provider==Core.Provider.GEMINI)c.setRequestProperty("x-goog-api-key",config.key);
                 else c.setRequestProperty("Authorization","Bearer "+config.key);
                 byte[] body=payload(config,action,text).toString().getBytes(StandardCharsets.UTF_8);
                 c.setFixedLengthStreamingMode(body.length);
+                remaining(deadline);
                 try(OutputStream out=c.getOutputStream()){out.write(body);}
+                remaining(deadline);
                 int status=c.getResponseCode();
+                remaining(deadline);
                 if(status<200||status>=300)throw httpFailure(config.provider,status,c.getHeaderField("Retry-After"));
                 ByteArrayOutputStream data=new ByteArrayOutputStream();
                 try(InputStream in=c.getInputStream()){byte[] chunk=new byte[4096];int n;
-                    while((n=in.read(chunk))!=-1){if(cancelled.get())throw new IOException("Cancelled.");
+                    while((n=in.read(chunk))!=-1){remaining(deadline);
                         if(data.size()+n>1024*1024)throw new Failure("Response too large.",false,false,0);data.write(chunk,0,n);}}
-                if(cancelled.get())throw new IOException("Cancelled.");
-                try{return parse(config.provider,new String(data.toByteArray(),StandardCharsets.UTF_8));}
+                remaining(deadline);
+                String result;
+                try{result=parse(config.provider,new String(data.toByteArray(),StandardCharsets.UTF_8));}
                 catch(Failure failure){throw failure;}
                 catch(JSONException|IOException invalid){throw new Failure(safeError(invalid),false,true,0);}
-            }finally{connection=null;c.disconnect();}
+                remaining(deadline);return result;
+            }finally{connection=null;disconnectQuietly(c);}
         }
     }
     static String safeError(Exception e){

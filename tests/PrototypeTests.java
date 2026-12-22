@@ -65,7 +65,7 @@ public class PrototypeTests {
         check(AiClient.retryAfter("invalid",then)==0&&AiClient.retryAfter("Tue, 22 Dec 2026 12:59:59 GMT",then)==0
             &&AiClient.retryAfter("99999999999999999999999999",then)==Long.MAX_VALUE,"Retry-After malformed, elapsed and overflow");
         VirtualTime t=new VirtualTime();int[] calls={0};java.util.List<String> progress=new java.util.ArrayList<>();
-        String got=RequestFlow.run(Core.QUICK[0],a->{
+        String got=RequestFlow.run(Core.QUICK[0],(a,budget)->{
            calls[0]++;
            if(calls[0]==1)throw AiClient.httpFailure(429,"2");
            if(calls[0]==2)throw new SocketTimeoutException("nonpublic");
@@ -74,30 +74,30 @@ public class PrototypeTests {
         check(got.equals("third")&&calls[0]==3&&t.delays.equals(java.util.Arrays.asList(2000L,1400L))
           &&progress.size()==2&&progress.get(0).contains("2/3")&&progress.get(1).contains("3/3"),"transient bounded retries honor server timing and update progress");
         t.delays.clear();calls[0]=0;
-        try{RequestFlow.run(Core.QUICK[0],a->{calls[0]++;throw AiClient.httpFailure(503,null);},x->{},t::sleep,t::nanos);throw new AssertionError();}
+        try{RequestFlow.run(Core.QUICK[0],(a,budget)->{calls[0]++;throw AiClient.httpFailure(503,null);},x->{},t::sleep,t::nanos);throw new AssertionError();}
         catch(AiClient.Failure e){check(calls[0]==3&&t.delays.equals(java.util.Arrays.asList(700L,1400L)),"persistent 503 stops after two retries");}
         for(int status:new int[]{400,401,403,404,302}){
             calls[0]=0;
-            try{RequestFlow.run(Core.QUICK[0],a->{calls[0]++;throw AiClient.httpFailure(status,null);},x->{},t::sleep,t::nanos);throw new AssertionError();}
+            try{RequestFlow.run(Core.QUICK[0],(a,budget)->{calls[0]++;throw AiClient.httpFailure(status,null);},x->{},t::sleep,t::nanos);throw new AssertionError();}
             catch(AiClient.Failure e){check(calls[0]==1&&!e.transientError&&!e.formatError,"nonretryable HTTP "+status);}
         }
         calls[0]=0;t.delays.clear();
-        try{RequestFlow.run(Core.QUICK[0],a->{calls[0]++;throw AiClient.httpFailure(429,"90");},x->{},t::sleep,t::nanos);throw new AssertionError();}
+        try{RequestFlow.run(Core.QUICK[0],(a,budget)->{calls[0]++;throw AiClient.httpFailure(429,"90");},x->{},t::sleep,t::nanos);throw new AssertionError();}
         catch(AiClient.Failure e){check(calls[0]==1&&t.delays.isEmpty()&&e.retryAfterMillis==90000,"server delay exceeding deadline is not shortened");}
         calls[0]=0;
-        got=RequestFlow.run(Core.QUICK[0],a->{
+        got=RequestFlow.run(Core.QUICK[0],(a,budget)->{
             if(++calls[0]==1)throw new AiClient.Failure("Invalid result.",false,true,0);
             if(!a.instruction.contains("complete plain-text answer"))throw new AssertionError("correction instruction missing");
             return "valid";
         },x->{},t::sleep,t::nanos);
         check(calls[0]==2&&got.equals("valid"),"bad response gets one explicit format correction");
         calls[0]=0;
-        try{RequestFlow.run(Core.QUICK[0],a->{calls[0]++;throw new AiClient.Failure("Invalid result.",false,true,0);},x->{},t::sleep,t::nanos);throw new AssertionError();}
+        try{RequestFlow.run(Core.QUICK[0],(a,budget)->{calls[0]++;throw new AiClient.Failure("Invalid result.",false,true,0);},x->{},t::sleep,t::nanos);throw new AssertionError();}
         catch(AiClient.Failure e){check(calls[0]==2,"persistent malformed response does not correct twice");}
         calls[0]=0;
-        try{RequestFlow.run(Core.QUICK[0],a->{calls[0]++;throw new SocketTimeoutException();},x->{},x->{throw new InterruptedException();},t::nanos);throw new AssertionError();}
+        try{RequestFlow.run(Core.QUICK[0],(a,budget)->{calls[0]++;throw new SocketTimeoutException();},x->{},x->{throw new InterruptedException();},t::nanos);throw new AssertionError();}
         catch(InterruptedException stopped){check(calls[0]==1,"cancellation in backoff stops all attempts");}
-        try{RequestFlow.run(Core.QUICK[0],a->{t.millis+=45001;return "late";},x->{},t::sleep,t::nanos);throw new AssertionError();}
+        try{RequestFlow.run(Core.QUICK[0],(a,budget)->{t.millis+=45001;return "late";},x->{},t::sleep,t::nanos);throw new AssertionError();}
         catch(AiClient.Failure e){check(e.getMessage().contains("deadline"),"late result rejected even after transport success");}
         nextStatus=200;nextResponse="not JSON";
         try{new AiClient.Call().run(cfg,Core.QUICK[0],"synthetic");throw new AssertionError();}
@@ -105,6 +105,49 @@ public class PrototypeTests {
         nextResponse="{\"choices\":[{\"finish_reason\":\"content_filter\",\"message\":{\"content\":null}}]}";
         try{new AiClient.Call().run(cfg,Core.QUICK[0],"synthetic");throw new AssertionError();}
         catch(AiClient.Failure e){check(!e.formatError&&!e.transientError,"provider refusal is never reissued as correction");}
+    }
+    static void snippetTests(){
+        SnippetCatalog catalog=new SnippetCatalog();
+        SnippetCatalog.Snapshot defaults=catalog.read(null);
+        check(defaults.entries.size()==3&&defaults==catalog.read(null),"starter snippets cached");
+        java.util.List<SnippetCatalog.Snippet> sample=java.util.Arrays.asList(
+            new SnippetCatalog.Snippet("a","Zebra","Work","Straße und GRÜSSE",false,false),
+            new SnippetCatalog.Snippet("b","Beta","Study","Sample",true,true),
+            new SnippetCatalog.Snippet("c","Alpha","Study","Example",false,false));
+        String raw=SnippetCatalog.encode(sample);
+        SnippetCatalog.Snapshot decoded=catalog.read(raw);
+        check(decoded==catalog.read(new String(raw))&&decoded.entries.size()==3,"identical persisted content reuses snapshot");
+        check(decoded.sorted.get(0).id.equals("b")&&decoded.sorted.get(1).id.equals("c")&&decoded.entries.get(0).id.equals("a"),"favorite ordering and original insertion order");
+        check(decoded.entries.get(0).matchesNormalized("straße")&&decoded.entries.get(0).matchesNormalized("grüsse")&&!decoded.entries.get(1).matchesNormalized("straße"),"unicode search maintains matching semantics");
+        check(decoded.entries.get(1).action&&decoded.entries.get(1).favorite&&decoded.entries.get(0).body.equals(sample.get(0).body),"snippet serialization preserves content and flags");
+        try{decoded.entries.clear();throw new AssertionError();}catch(UnsupportedOperationException ok){check(true,"cache rejects accidental list mutation");}
+        java.util.List<SnippetCatalog.Snippet> changed=new java.util.ArrayList<>(sample);changed.remove(1);
+        SnippetCatalog.Snapshot updated=catalog.read(SnippetCatalog.encode(changed));
+        check(updated!=decoded&&updated.entries.size()==2&&decoded.entries.size()==3,"changed persisted content invalidates snapshot without mutating readers");
+        try{catalog.read("invalid-json");throw new AssertionError();}catch(IllegalStateException ok){check(true,"malformed saved snippets do not silently reuse old content");}
+        check(catalog.read("[]").entries.isEmpty()&&catalog.read(null).entries.size()==3,"explicit empty storage differs from starter defaults");
+    }
+    static void deadlineTests(Core.Config cfg)throws Exception{
+        VirtualTime t=new VirtualTime();t.millis=1200;
+        java.util.List<Long> budgets=new java.util.ArrayList<>();
+        String out=RequestFlow.runFrom(Core.QUICK[0],(a,budget)->{
+            budgets.add(budget);
+            if(budgets.size()==1){t.millis+=300;throw new SocketTimeoutException();}
+            return "OK";
+        },x->{},t::sleep,t::nanos,0);
+        check(out.equals("OK")&&budgets.equals(java.util.Arrays.asList(43800L,42800L)),"queue time, failed attempt and backoff reduce next attempt budget");
+        t.millis=45000;
+        try{RequestFlow.runFrom(Core.QUICK[0],(a,budget)->{throw new AssertionError("expired request dispatched");},x->{},t::sleep,t::nanos,0);throw new AssertionError();}
+        catch(AiClient.Failure e){check(e.getMessage().contains("deadline"),"expired queued request never dispatched");}
+        nextStatus=200;nextResponse=null;
+        new AiClient.Call().run(cfg,Core.QUICK[0],"synthetic",2000);
+        check(fake.getConnectTimeout()>0&&fake.getConnectTimeout()<=2000&&fake.getReadTimeout()>0&&fake.getReadTimeout()<=2000,"transport timeouts bounded by remaining action budget");
+        FakeConnection last=fake;
+        try{new AiClient.Call().run(cfg,Core.QUICK[0],"synthetic",0);throw new AssertionError();}
+        catch(AiClient.Failure e){check(fake==last,"zero remaining budget never opens connection");}
+        AiClient.Call cancelled=new AiClient.Call();cancelled.cancelAsync();
+        try{cancelled.run(cfg,Core.QUICK[0],"synthetic");throw new AssertionError();}
+        catch(IOException e){check(fake==last,"asynchronous cancellation marks before dispatch");}
     }
     public static void main(String[] args)throws Exception{
         Core.Draft whole=new Core.Draft("Ich warte für dich.",19,19);
@@ -183,14 +226,16 @@ public class PrototypeTests {
         long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
         while((fake==previous||!fake.requested)&&System.nanoTime()<until)Thread.sleep(10);
         check(fake!=previous&&fake.requested,"stalled read enters request");
-        inFlight.cancel();pending.get(2,java.util.concurrent.TimeUnit.SECONDS);pool.shutdownNow();
+        inFlight.cancelAsync();pending.get(2,java.util.concurrent.TimeUnit.SECONDS);pool.shutdownNow();
         check(fake.disconnected,"in-flight cancellation disconnects stalled read");nextStall=false;
         nextStatus=429;try{new AiClient.Call().run(open,Core.QUICK[0],source);throw new AssertionError();}catch(IOException e){check(AiClient.safeError(e).contains("rate limit")&&fake.disconnected,"rate limit safe error and disconnect");}
         nextStatus=302;try{new AiClient.Call().run(open,Core.QUICK[0],source);throw new AssertionError();}catch(IOException e){check(AiClient.safeError(e).contains("302"),"redirect rejected");}
-        AiClient.Call cancelled=new AiClient.Call();cancelled.cancel();FakeConnection last=fake;
+        AiClient.Call cancelled=new AiClient.Call();cancelled.cancelAsync();FakeConnection last=fake;
         try{cancelled.run(open,Core.QUICK[0],source);throw new AssertionError();}catch(IOException e){check(fake==last,"cancelled before network dispatch");}
         check(AiClient.safeError(new IOException("secret-url?api_key=SECRET")).equals("Could not reach the provider. Check the connection and settings."),"raw errors redacted");
         workflowTests(open);
+        snippetTests();
+        deadlineTests(open);
         System.out.println("TOTAL PASSED: "+passed);
     }
 }

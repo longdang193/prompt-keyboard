@@ -13,7 +13,7 @@ import java.util.function.Consumer;
 
 public final class PromptIme extends InputMethodService {
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newFixedThreadPool(2);
+    private final ThreadPoolExecutor worker=(ThreadPoolExecutor)Executors.newFixedThreadPool(2);
     private Ui ui;private Store store;private LinearLayout root, panel;
     private AiClient.Call call;private Future<?> future;private long generation=0, editorEpoch=0;
     private final Core.Versions versions=new Core.Versions();
@@ -41,8 +41,8 @@ public final class PromptIme extends InputMethodService {
     }
     private void stopRequest(){
         generation++;clearDeadline();
-        if(future!=null){future.cancel(true);future=null;}
-        if(call!=null){AiClient.Call prior=call;call=null;new Thread(prior::cancel,"prompt-cancel").start();}
+        if(call!=null){call.cancelAsync();call=null;}
+        if(future!=null){future.cancel(true);future=null;worker.purge();}
     }
     private void invalidate(){
         stopRequest();
@@ -129,8 +129,8 @@ public final class PromptIme extends InputMethodService {
     }
     private void custom(){
         base("Custom action",false);boolean any=false;
-        List<Store.Snippet> entries;try{entries=store.snippets();}catch(RuntimeException e){entries=Collections.emptyList();ui.add(panel,ui.small("Saved prompts could not be read."));}
-        for(Store.Snippet s:entries)if(s.action){any=true;ui.add(panel,ui.card(s.title,s.body,android.graphics.Color.WHITE,()->start(new Core.Action(s.title,s.body,false))));ui.gap(panel,8);}
+        List<SnippetCatalog.Snippet> entries;try{entries=store.snippets();}catch(RuntimeException e){entries=Collections.emptyList();ui.add(panel,ui.small("Saved prompts could not be read."));}
+        for(SnippetCatalog.Snippet s:entries)if(s.action){any=true;ui.add(panel,ui.card(s.title,s.body,android.graphics.Color.WHITE,()->start(new Core.Action(s.title,s.body,false))));ui.gap(panel,8);}
         if(!any)ui.add(panel,ui.small("Create an AI instruction in the snippet manager."));
         ui.add(panel,ui.button("Manage prompts",false,()->openApp("snippets")));ui.gap(panel,8);
         ui.add(panel,ui.button("Back to actions",false,this::home));foot();
@@ -180,11 +180,12 @@ public final class PromptIme extends InputMethodService {
             stopRequest();
             if(sameEditor())showFailure(regenerate,RequestFlow.deadline());else{invalidate();home();}
         };
+        final long started=System.nanoTime();
         main.postDelayed(requestDeadline,RequestFlow.DEADLINE_MS);
         future=worker.submit(()->{
             try{
-                String answer=RequestFlow.run(action,attempt->req.run(cfg,attempt,source),
-                    label->main.post(()->{if(token==generation&&sameEditor())progress.setText(label);}));
+                String answer=RequestFlow.runFrom(action,(attempt,budget)->req.run(cfg,attempt,source,budget),
+                    label->main.post(()->{if(token==generation&&sameEditor())progress.setText(label);}),started);
                 main.post(()->{
                     if(token!=generation)return;
                     clearDeadline();call=null;future=null;
@@ -267,22 +268,36 @@ public final class PromptIme extends InputMethodService {
     }
     private void snippets(){
         ui.add(panel,ui.small("Saved snippets · inserted locally, no AI request"));ui.gap(panel,8);
-        ui.pair(panel,ui.button(query.isEmpty()?"Search snippets":query,false,()->{searchOpen=!searchOpen;home();}),ui.button("Manage",false,()->openApp("snippets")));
+        TextView search=ui.button(query.isEmpty()?"Search snippets":query,false,()->{searchOpen=!searchOpen;home();});
+        ui.pair(panel,search,ui.button("Manage",false,()->openApp("snippets")));
         ui.add(panel,ui.button("+ New snippet",false,()->openApp("new")));ui.gap(panel,8);
+        LinearLayout results=ui.column();
+        Runnable render=()->{
+            search.setText(query.isEmpty()?"Search snippets":query);
+            renderSnippets(results);
+        };
+        // Keep the search keys and header mounted while filtering only the result list.
         if(searchOpen){for(String letters:new String[]{"qwertyuiop","asdfghjkl","zxcvbnm"}){LinearLayout r=ui.row();
-            for(char ch:letters.toCharArray()){ui.weight(r,ui.button(String.valueOf(ch),false,()->{query+=ch;home();}));}ui.add(panel,r);}
-            ui.pair(panel,ui.button("Space",false,()->{query+=" ";home();}),ui.button("Clear",false,()->{query="";home();}));}
-        LinkedHashSet<String> cats=new LinkedHashSet<>();cats.add("All");cats.add("Favorites");
-        List<Store.Snippet> entries;try{entries=store.snippets();}catch(RuntimeException e){ui.line(panel,"Snippets unavailable","Saved snippets could not be read. Open the manager.");return;}for(Store.Snippet s:entries)if(!s.action&&!s.category.isEmpty())cats.add(s.category);
-        ui.add(panel,ui.button("Category: "+category,false,()->{String[] a=cats.toArray(new String[0]);options("Category",a,i->{category=a[i];home();});}));ui.gap(panel,8);
-        boolean any=false;
-        for(Store.Snippet s:entries)if(!s.action&&s.matches(query)&&(category.equals("All")||(category.equals("Favorites")?s.favorite:category.equals(s.category)))){
-            any=true;ui.add(panel,ui.card(s.title+(s.favorite?"  ★":""),s.body,android.graphics.Color.WHITE,()->insert(s)));ui.gap(panel,6);}
-        if(!any)ui.add(panel,ui.small("No matching snippets."));
+            for(char ch:letters.toCharArray()){ui.weight(r,ui.button(String.valueOf(ch),false,()->{query+=ch;render.run();}));}ui.add(panel,r);}
+            ui.pair(panel,ui.button("Space",false,()->{query+=" ";render.run();}),ui.button("Clear",false,()->{query="";render.run();}));}
+        ui.add(panel,results);render.run();
     }
-    private void insert(Store.Snippet s){
+    private void renderSnippets(LinearLayout results){
+        results.removeAllViews();
+        LinkedHashSet<String> cats=new LinkedHashSet<>();cats.add("All");cats.add("Favorites");
+        List<SnippetCatalog.Snippet> entries;try{entries=store.snippets();}catch(RuntimeException e){ui.line(results,"Snippets unavailable","Saved snippets could not be read. Open the manager.");return;}
+        for(SnippetCatalog.Snippet s:entries)if(!s.action&&!s.category.isEmpty())cats.add(s.category);
+        if(!cats.contains(category))category="All";
+        ui.add(results,ui.button("Category: "+category,false,()->{String[] a=cats.toArray(new String[0]);options("Category",a,i->{category=a[i];home();});}));ui.gap(results,8);
+        boolean any=false;String normalized=query.toLowerCase(Locale.ROOT);
+        for(SnippetCatalog.Snippet s:entries)if(!s.action&&s.matchesNormalized(normalized)&&(category.equals("All")||(category.equals("Favorites")?s.favorite:category.equals(s.category)))){
+            any=true;ui.add(results,ui.card(s.title+(s.favorite?"  ★":""),s.body,android.graphics.Color.WHITE,()->insert(s)));ui.gap(results,6);}
+        if(!any)ui.add(results,ui.small("No matching snippets."));
+    }
+    private void insert(SnippetCatalog.Snippet s){
         InputConnection c=getCurrentInputConnection();if(!allowed()||c==null){toast("Cannot insert here.");return;}
-        if(c.commitText(s.body,1)){toast("Snippet inserted · not sent");backKeyboard();}else toast("Editor refused insertion.");
+        boolean inserted=false;try{inserted=c.commitText(s.body,1);}catch(RuntimeException refused){/* editor disconnected */}
+        if(inserted){toast("Snippet inserted · not sent");backKeyboard();}else toast("Editor refused insertion.");
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
 }
