@@ -123,6 +123,19 @@ public class PrototypeTests {
         check(AiClient.url(open).equals("https://api.openai.com/v1/chat/completions"),"OpenAI URL");
         check(AiClient.url(gem).equals("https://generativelanguage.googleapis.com/v1beta/models/chosen-gemini:generateContent"),"Gemini URL");
         check(AiClient.url(custom).equals("https://router.example/v1/chat/completions"),"compatible URL");
+        String recommended="gemini-3.5-flash-lite";
+        check(Core.Provider.GEMINI.model.equals(recommended),"fresh Gemini default is supported replacement");
+        for(String legacy:new String[]{"gemini-2.5-flash","models/gemini-2.5-flash","  gemini-2.5-flash  "}){
+            check(Core.Provider.GEMINI.modelForUse(legacy).equals(recommended),"saved Gemini default migration: "+legacy);
+            Core.Config migrated=new Core.Config(Core.Provider.GEMINI,Core.Provider.GEMINI.endpoint,legacy,"fake-gem");
+            check(AiClient.url(migrated).equals(Core.Provider.GEMINI.endpoint+"/models/"+recommended+":generateContent")
+                &&migrated.key.equals("fake-gem"),"legacy request routes to replacement with original key");
+        }
+        check(Core.Provider.GEMINI.modelForUse("gemini-3.8-flash").equals("gemini-3.8-flash")
+            &&Core.Provider.GEMINI.modelForUse("models/gemini-3.8-flash").equals("models/gemini-3.8-flash"),"explicit Gemini model stays selected");
+        check(Core.Provider.COMPATIBLE.modelForUse("gemini-2.5-flash").equals("gemini-2.5-flash")
+            &&Core.Provider.OPENAI.modelForUse("gemini-2.5-flash").equals("gemini-2.5-flash"),"other providers not migrated");
+
         reject(()->new Core.Config(Core.Provider.COMPATIBLE,"http://router.example/v1","m","k"),"cleartext blocked");
         reject(()->new Core.Config(Core.Provider.COMPATIBLE,"https://user:pass@router.example/v1","m","k"),"endpoint credentials blocked");
         reject(()->new Core.Config(Core.Provider.COMPATIBLE,"https://router.example/v1?k=secret","m","k"),"query blocked");
@@ -153,6 +166,16 @@ public class PrototypeTests {
         nextResponse="{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"text\":\"OK\"}]}}]}";
         check(new AiClient.Call().run(gem,Core.GERMAN[1],source).equals("OK"),"Gemini complete mock HTTP lifecycle");
         check(fake.getRequestProperty("x-goog-api-key").equals("fake-gem")&&fake.getRequestProperty("Authorization")==null&&fake.disconnected,"Gemini distinct auth header");
+        Core.Config legacyGem=new Core.Config(Core.Provider.GEMINI,Core.Provider.GEMINI.endpoint,"models/gemini-2.5-flash","fake-gem");
+        check(new AiClient.Call().run(legacyGem,Core.QUICK[0],source).equals("OK")
+            &&fake.getURL().toString().equals(Core.Provider.GEMINI.endpoint+"/models/"+recommended+":generateContent")
+            &&fake.getRequestProperty("x-goog-api-key").equals("fake-gem"),"migrated Gemini mock generation succeeds");
+        nextStatus=404;
+        try{new AiClient.Call().run(gem,Core.QUICK[0],source);throw new AssertionError();}
+        catch(AiClient.Failure e){check(!e.transientError&&!e.formatError&&AiClient.safeError(e).contains(recommended)
+            &&!AiClient.safeError(e).contains("fake-gem")&&fake.disconnected,"Gemini 404 guides model correction without retry or secret");}
+        nextStatus=200;
+
         nextResponse=null;nextStall=true;
         AiClient.Call inFlight=new AiClient.Call();java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newSingleThreadExecutor();
         FakeConnection previous=fake;

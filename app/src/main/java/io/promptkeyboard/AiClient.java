@@ -69,6 +69,11 @@ final class AiClient {
         try{return Math.max(0,Duration.between(now,ZonedDateTime.parse(raw,DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()).toMillis());}
         catch(RuntimeException ignored){return 0;}
     }
+    static Failure httpFailure(Core.Provider provider,int status,String after){
+        if(provider==Core.Provider.GEMINI && status==404)
+            return new Failure("Gemini model unavailable (HTTP 404). In AI providers, select an available model (recommended: "+provider.model+") and test the connection.",false,false,0);
+        return httpFailure(status,after);
+    }
     static Failure httpFailure(int status,String after){
         boolean transientError=status==429||status>=500&&status<=599;
         String reason;
@@ -104,7 +109,7 @@ final class AiClient {
                 c.setFixedLengthStreamingMode(body.length);
                 try(OutputStream out=c.getOutputStream()){out.write(body);}
                 int status=c.getResponseCode();
-                if(status<200||status>=300)throw httpFailure(status,c.getHeaderField("Retry-After"));
+                if(status<200||status>=300)throw httpFailure(config.provider,status,c.getHeaderField("Retry-After"));
                 ByteArrayOutputStream data=new ByteArrayOutputStream();
                 try(InputStream in=c.getInputStream()){byte[] chunk=new byte[4096];int n;
                     while((n=in.read(chunk))!=-1){if(cancelled.get())throw new IOException("Cancelled.");

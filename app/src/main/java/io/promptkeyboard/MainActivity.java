@@ -56,12 +56,17 @@ public final class MainActivity extends Activity {
         EditText endpoint=ui.field("https://api.example.com/v1",store.endpoint(provider),false,false);
         endpoint.setEnabled(provider==Core.Provider.COMPATIBLE);if(provider==Core.Provider.COMPATIBLE)ui.labeled(body,"Endpoint",endpoint);
         EditText model=ui.field("Your chosen model",store.model(provider),false,false);ui.labeled(body,"Model",model);
+        if(provider==Core.Provider.GEMINI){
+            ui.add(body,ui.small("Recommended: "+provider.model+". The former Gemini 2.5 Flash default is migrated automatically."));ui.gap(body,8);
+        }
         boolean saved=store.p.contains(provider.name()+".secret");
         EditText key=ui.field(saved?"Saved key • enter to replace":"Enter API key","",true,false);ui.labeled(body,"API key",key);
         TextView status=ui.small("");ui.add(body,status);
         java.util.function.Supplier<Core.Config> read=()->{
             try{String k=key.getText().toString().trim();if(k.isEmpty())k=store.key(provider);
-                return new Core.Config(provider,endpoint.getText().toString(),model.getText().toString(),k);}
+                Core.Config config=new Core.Config(provider,endpoint.getText().toString(),model.getText().toString(),k);
+                if(!config.model.equals(model.getText().toString()))model.setText(config.model);
+                return config;}
             catch(IllegalArgumentException ex){status.setText(ex.getMessage());return null;}
             catch(Exception e){status.setText("Saved key unavailable. Enter a new key.");return null;}
         };
