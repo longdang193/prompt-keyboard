@@ -2,12 +2,13 @@
 
 A native companion keyboard for Android 11 (API 30) and newer. It inserts local snippets and runs opt-in AI actions on a draft or selection. It is not a replacement for your regular typing keyboard.
 
-**Prototype 0.2.0.** Open [the standalone HTML demo](docs/demo.html) locally to try the flow without a phone or API key. The demo never contacts a provider; use dummy values only.
+**Prototype 0.2.1.** Open [the standalone HTML demo](docs/demo.html) locally to try the flow without a phone or API key. The demo never contacts a provider; use dummy values only.
 
 ## Try it on Android
 
 1. Build and install the debug APK, then open **Prompt Keyboard** and enable it in Android's on-screen keyboard settings.
 2. In **AI providers**, choose OpenAI, Google Gemini, or an OpenAI-compatible provider. Enter the model ID and your own API key. Compatible providers need a reachable HTTPS base URL ending in the provider's API path, often `/v1`. A server running on your computer's localhost is not reachable at Android's localhost.
+   Gemini defaults to `gemini-3.5-flash-lite`. Existing `gemini-2.5-flash` settings (including the `models/` prefix) are migrated when read or used, while other model selections and saved keys are preserved. Save provider to persist the updated model. See [Google’s deprecation schedule](https://aistudio.google.com/docs/deprecations#gemini-2.5-flash-models).
 3. **Test connection** sends synthetic sample text and can use a small amount of quota. Save the settings when ready. Each provider's API key is encrypted with Android Keystore.
 4. Type a draft in the app's test field or another app. Switch to Prompt Keyboard with the Android input-method chooser. Select text first to act on a selection.
 5. Choose Proofread, Rewrite, Shorten, Translate, German learning, or a saved custom instruction. Review the result before pressing **Copy** or **Replace**. German learning feedback is copy-only. If the editor does not supply a complete snapshot, only Copy is available.

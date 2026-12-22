@@ -42,16 +42,23 @@ final class Core {
     }
     enum Provider {
         OPENAI("OpenAI","https://api.openai.com/v1","gpt-4o-mini"),
-        GEMINI("Google Gemini","https://generativelanguage.googleapis.com/v1beta","gemini-2.5-flash"),
+        GEMINI("Google Gemini","https://generativelanguage.googleapis.com/v1beta","gemini-3.5-flash-lite"),
         COMPATIBLE("OpenAI-compatible","","");
         final String label, endpoint, model;
         Provider(String l,String e,String m){label=l;endpoint=e;model=m;}
+        String modelForUse(String configured){
+            String value=configured.trim();
+            // Migrate only the retired former default, including its resource-name spelling.
+            // Other explicitly selected models and compatible-provider routing stay untouched.
+            if(this==GEMINI && ("gemini-2.5-flash".equals(value)||"models/gemini-2.5-flash".equals(value)))return model;
+            return value;
+        }
     }
     static final class Config {
         final Provider provider; final String endpoint, model, key;
         Config(Provider p,String endpoint,String model,String key) {
             provider=Objects.requireNonNull(p); this.endpoint=endpoint.trim().replaceAll("/+$","");
-            this.model=model.trim(); this.key=key.trim();
+            this.model=p.modelForUse(model); this.key=key.trim();
             URI uri=URI.create(this.endpoint);
             if(!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost()==null || uri.getUserInfo()!=null
                     || uri.getQuery()!=null || uri.getFragment()!=null) throw new IllegalArgumentException("Use an HTTPS API base URL without credentials or query.");

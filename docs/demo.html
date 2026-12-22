@@ -57,7 +57,7 @@ const defaults=[
 {id:1,title:"Friendly sign-off",category:"Everyday",body:"Vielen Dank und liebe Grüße!",favorite:true,action:false},
 {id:2,title:"Code review",category:"Work",body:"Review the code. Identify root causes, fix issues and test changes.",favorite:false,action:false},
 {id:3,title:"Professional tone",category:"Work",body:"Rewrite in a professional, concise tone. Keep the meaning.",favorite:false,action:true}];
-const providers={"OpenAI":{model:"gpt-4o-mini",endpoint:"https://api.openai.com/v1",saved:false},"Google Gemini":{model:"gemini-2.5-flash",endpoint:"https://generativelanguage.googleapis.com/v1beta",saved:false},"OpenAI-compatible":{model:"",endpoint:"",saved:false}};
+const providers={"OpenAI":{model:"gpt-4o-mini",endpoint:"https://api.openai.com/v1",saved:false},"Google Gemini":{model:"gemini-3.5-flash-lite",endpoint:"https://generativelanguage.googleapis.com/v1beta",saved:false},"OpenAI-compatible":{model:"",endpoint:"",saved:false}};
 const state={view:"actions",active:"OpenAI",configured:true,snippets:structuredClone(defaults),category:"All",query:"",managerQuery:"",original:null,result:"",action:"",feedback:false,selection:null,returnView:"actions",provider:"OpenAI",nextId:4,timer:null,token:0,progress:"",progressNote:"",failure:null,actionView:"actions",versions:[],versionIndex:0,regenerating:false};
 providers.OpenAI.saved=true;
 const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

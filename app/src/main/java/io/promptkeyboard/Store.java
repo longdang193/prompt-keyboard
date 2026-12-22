@@ -39,7 +39,7 @@ final class Store {
     }
     Core.Provider active() {try{return Core.Provider.valueOf(p.getString("active","OPENAI"));}catch(Exception e){return Core.Provider.OPENAI;}}
     String endpoint(Core.Provider v){return p.getString(v.name()+".endpoint",v.endpoint);}
-    String model(Core.Provider v){return p.getString(v.name()+".model",v.model);}
+    String model(Core.Provider v){return v.modelForUse(p.getString(v.name()+".model",v.model));}
     Core.Config config() throws Exception {Core.Provider v=active();return new Core.Config(v,endpoint(v),model(v),key(v));}
     void save(Core.Config c)throws Exception {
         String prefix=c.provider.name()+".";
