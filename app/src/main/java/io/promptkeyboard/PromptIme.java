@@ -73,16 +73,14 @@ public final class PromptIme extends InputMethodService {
         try{
             ExtractedTextRequest req=new ExtractedTextRequest();req.hintMaxChars=Core.MAX_TEXT+1;req.hintMaxLines=1000;
             ExtractedText e=c.getExtractedText(req,0);
-            if(e==null||e.text==null||e.startOffset!=0||e.partialStartOffset>=0||e.partialEndOffset>=0)return null;
-            int start=Math.min(e.selectionStart,e.selectionEnd),end=Math.max(e.selectionStart,e.selectionEnd);
-            Core.Draft d=new Core.Draft(e.text.toString(),start,end);
+            if(e==null)return null;
+            Core.Draft d=Core.Draft.fromExtracted(e.text,e.startOffset,e.partialStartOffset,e.partialEndOffset,
+                e.selectionStart,e.selectionEnd);
+            if(d==null)return null;
             // Reject incomplete/contradictory extracts instead of accidentally overwriting a larger draft.
             CharSequence before=c.getTextBeforeCursor(Core.MAX_TEXT+1,0), after=c.getTextAfterCursor(Core.MAX_TEXT+1,0);
             CharSequence selection=c.getSelectedText(0);
-            if(before==null||after==null||!before.toString().equals(d.text.substring(0,start))
-                ||!after.toString().equals(d.text.substring(end))
-                ||(start!=end&&(selection==null||!selection.toString().equals(d.source()))))return null;
-            return d;
+            return d.corroboratedBy(before,after,selection)?d:null;
         }catch(RuntimeException ex){return null;}
     }
     private String selectedOnly(){
