@@ -8,7 +8,7 @@ import java.util.function.LongSupplier;
 final class RequestFlow {
     static final int MAX_RETRIES=2;
     static final long DEADLINE_MS=45_000;
-    interface Attempt { String run(Core.Action action)throws Exception; }
+    interface Attempt { String run(Core.Action action,long remainingMillis)throws Exception; }
     interface Wait { void sleep(long millis)throws InterruptedException; }
 
     static String run(Core.Action action,Attempt send,Consumer<String> progress)throws Exception{
@@ -16,16 +16,22 @@ final class RequestFlow {
     }
 
     static String run(Core.Action action,Attempt send,Consumer<String> progress,Wait wait,LongSupplier clock)throws Exception{
-        long start=clock.getAsLong();
+        return runFrom(action,send,progress,wait,clock,clock.getAsLong());
+    }
+    static String runFrom(Core.Action action,Attempt send,Consumer<String> progress,long start)throws Exception{
+        return runFrom(action,send,progress,Thread::sleep,System::nanoTime,start);
+    }
+    static String runFrom(Core.Action action,Attempt send,Consumer<String> progress,Wait wait,LongSupplier clock,long start)throws Exception{
         int retries=0;
         boolean correcting=false;
         for(;;){
             if(Thread.currentThread().isInterrupted())throw new InterruptedException();
-            if(remaining(start,clock)<=0)throw deadline();
+            long budget=remaining(start,clock);
+            if(budget<=0)throw deadline();
             Core.Action request=correcting?new Core.Action(action.title,
                 action.instruction+" The earlier reply was incomplete or unreadable. Return one complete plain-text answer in the requested format.",action.feedback):action;
             try{
-                String response=send.run(request);
+                String response=send.run(request,budget);
                 if(remaining(start,clock)<=0)throw deadline();
                 return response;
             }
@@ -33,6 +39,10 @@ final class RequestFlow {
             catch(Exception e){
                 if(Thread.currentThread().isInterrupted())throw new InterruptedException();
                 AiClient.Failure f=AiClient.classify(e);
+                if(remaining(start,clock)<=0){
+                    if(f.retryAfterMillis>0)throw f;
+                    throw deadline();
+                }
                 if(f.formatError&&!correcting){
                     correcting=true;
                     progress.accept("Correcting response format (1/1)…");

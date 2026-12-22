@@ -48,7 +48,8 @@ final class Ui {
         if(secret)type|=InputType.TYPE_TEXT_VARIATION_PASSWORD|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         else if(multi)type|=InputType.TYPE_TEXT_FLAG_MULTI_LINE;
         else type|=InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-        e.setInputType(type);e.setSingleLine(!multi);e.setMinHeight(dp(multi?112:52));e.setPadding(dp(12),dp(10),dp(12),dp(10));
+        e.setInputType(type);e.setSingleLine(!multi);
+        if(secret)e.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());e.setMinHeight(dp(multi?112:52));e.setPadding(dp(12),dp(10),dp(12),dp(10));
         e.setBackground(shape(BG,BORDER,12));e.setSaveEnabled(false);if(secret)e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         return e;
     }
