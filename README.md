@@ -2,7 +2,7 @@
 
 A native companion keyboard for Android 11 (API 30) and newer. It inserts local snippets and runs opt-in AI actions on a draft or selection. It is not a replacement for your regular typing keyboard.
 
-**Prototype 0.2.4.** Open [the standalone HTML demo](docs/demo.html) locally to try the flow without a phone or API key. The demo never contacts a provider; use dummy values only.
+**Prototype 0.2.5.** Open [the standalone HTML demo](docs/demo.html) locally to try the flow without a phone or API key. The demo never contacts a provider; use dummy values only.
 
 ## Try it on Android
 
@@ -13,7 +13,7 @@ A native companion keyboard for Android 11 (API 30) and newer. It inserts local 
    **App updates** checks the latest public GitHub release on demand and offers the matching APK only if it is newer. Download in the browser, then confirm installation in Android. No automatic checks, background downloads, silent installations or new package-install permission. Keep the current app installed to preserve settings.
 3. **Test connection** sends synthetic sample text and can use a small amount of quota. Save the settings when ready. Each provider's API key is encrypted with Android Keystore.
 4. Type a draft in the app's test field or another app. Switch to Prompt Keyboard with the Android input-method chooser. Select text first to act on a selection.
-5. Choose Proofread, Rewrite, Shorten, Translate, German learning, or a saved custom instruction. Review the result before pressing **Copy** or **Replace**. German learning feedback is copy-only. If the editor does not supply a complete snapshot, only Copy is available.
+5. Choose Proofread, Rewrite, Shorten, Translate, German learning, or a saved custom instruction. Review the result before pressing **Copy** or **Replace**. German learning feedback is copy-only. If the editor does not supply a complete snapshot, select text first to use Copy-only mode. Full extracts from WebView/Chromium editors are supported even if their partial-end offset is nonnegative, provided cursor context and selection independently match. If neither a complete snapshot nor a selection is available, no text is sent.
 6. **Regenerate** requests another version of the same original selection and action, never a rewrite of the last response. **Previous/Next** browse up to ten successful versions. Copy/Replace uses the displayed version. A failed or cancelled regeneration retains earlier results while you stay in the same editor. Exact duplicate results are not added; the provider may still return identical text.
 7. Snippets are entirely local. Use the manager to create, edit, categorize, favorite, or delete snippets or mark them as AI instructions. **Back to keyboard** switches to your previous keyboard where Android permits, otherwise opens the chooser.
 
@@ -52,6 +52,6 @@ On a JRE-only machine, pass `ECJ_JAR` to the test command too. Host tests use mo
 - Cancel during generation and confirm the last selected successful result is still available.
 - Try editing or switching the target before Replace; original results must not overwrite the new text or editor.
 - Try a password and an incognito/no-learning field. No data-reading or writing actions should be available.
-- Check keyboard selection, view scrolling, and Replace in a real messaging app before daily use.
+- Check keyboard selection, view scrolling, and Replace in a real messaging app and WebView-based editor before daily use. Try an unselected draft at the end and middle of the text, a selected phrase, and a draft changed before Replace.
 
 Live provider and physical-device tests require your own API key and Android device.

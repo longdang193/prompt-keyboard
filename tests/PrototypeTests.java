@@ -40,6 +40,45 @@ public class PrototypeTests {
         long nanos(){return millis*1_000_000L;}
         void sleep(long duration){delays.add(duration);millis+=duration;}
     }
+    static void extractedDraftTests(){
+        String draft="Rewrite this synthetic draft";
+        int n=draft.length();
+        Core.Draft nativeDraft=Core.Draft.fromExtracted(draft,0,-1,-1,n,n);
+        check(nativeDraft!=null&&nativeDraft.corroboratedBy(draft,"",null),"native full extract at end");
+        // Chromium ThreadedInputConnection.convertToExtractedText returns partialStartOffset=-1
+        // and partialEndOffset=text.length(), even for an initial full-text read.
+        Core.Draft webDraft=Core.Draft.fromExtracted(draft,0,-1,n,n,n);
+        check(webDraft!=null&&webDraft.corroboratedBy(draft,"",null)&&webDraft.matches(nativeDraft),
+            "Chromium full extract with nonnegative partialEndOffset");
+        Core.Draft caret=Core.Draft.fromExtracted(draft,0,-1,n,8,8);
+        check(caret!=null&&caret.corroboratedBy(draft.substring(0,8),draft.substring(8),null)
+            &&caret.source().equals(draft)&&caret.replaceStart()==0&&caret.replaceEnd()==n,
+            "web editor caret in middle still captures entire draft");
+        Core.Draft selection=Core.Draft.fromExtracted(draft,0,-1,n,12,8);
+        check(selection!=null&&selection.corroboratedBy(draft.substring(0,8),draft.substring(12),draft.substring(8,12))
+            &&selection.replaceStart()==8&&selection.replaceEnd()==12,"reversed selection uses only selected range");
+        Core.Draft fullSelection=Core.Draft.fromExtracted(draft,0,-1,n,n,0);
+        check(fullSelection!=null&&fullSelection.corroboratedBy("","",draft)&&fullSelection.source().equals(draft),
+            "replacement reselects and verifies complete web draft");
+        check(Core.Draft.fromExtracted(draft,0,-1,0,n,n)!=null,"full extract with default end offset");
+        check(Core.Draft.fromExtracted(draft,0,0,n,n,n)==null,"real partial update still rejected");
+        check(Core.Draft.fromExtracted(draft,0,0,-1,n,n)==null
+            &&Core.Draft.fromExtracted(draft,0,-2,n,n,n)==null,"invalid partial update still rejected");
+        check(Core.Draft.fromExtracted(draft,5,-1,n,n,n)==null,"nonzero absolute offset rejected");
+        check(Core.Draft.fromExtracted(null,0,-1,n,n,n)==null,"null text rejected");
+        check(Core.Draft.fromExtracted(draft,0,-1,n,-1,n)==null
+            &&Core.Draft.fromExtracted(draft,0,-1,n,n,n+1)==null,"invalid selection rejected");
+        check(Core.Draft.fromExtracted("x".repeat(Core.MAX_TEXT+1),0,-1,-1,0,0)==null,"over-limit extraction rejected");
+        check(!webDraft.corroboratedBy("prefix "+draft,"",null)
+            &&!webDraft.corroboratedBy(draft,"suffix",null),"truncated window does not authorize full replacement");
+        check(!webDraft.corroboratedBy(null,"",null)&&!webDraft.corroboratedBy(draft,null,null),
+            "unavailable context fails closed");
+        check(!selection.corroboratedBy(draft.substring(0,8),draft.substring(12),"different")
+            &&!selection.corroboratedBy(draft.substring(0,8),draft.substring(12),null),"selection must corroborate");
+        check(!webDraft.corroboratedBy(draft,"","unexpected selection"),"collapsed caret cannot corroborate a nonempty selection");
+        check(!webDraft.matches(Core.Draft.fromExtracted(draft+"!",0,-1,n+1,n+1,n+1))
+            &&!webDraft.matches(caret),"changed draft or caret blocks replacement");
+    }
     static void workflowTests(Core.Config cfg)throws Exception{
         Object oldEditor=new Object(),newEditor=new Object();
         check(Core.sameEditor(17,oldEditor,17,oldEditor),"same epoch and input connection");
@@ -305,6 +344,7 @@ public class PrototypeTests {
         AiClient.Call cancelled=new AiClient.Call();cancelled.cancelAsync();FakeConnection last=fake;
         try{cancelled.run(open,Core.QUICK[0],source);throw new AssertionError();}catch(IOException e){check(fake==last,"cancelled before network dispatch");}
         check(AiClient.safeError(new IOException("secret-url?api_key=SECRET")).equals("Could not reach the provider. Check the connection and settings."),"raw errors redacted");
+        extractedDraftTests();
         workflowTests(open);
         snippetTests();
         appearanceTests();

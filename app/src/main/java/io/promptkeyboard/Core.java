@@ -14,6 +14,21 @@ final class Core {
                 throw new IllegalArgumentException("Invalid editor snapshot");
             this.text=text; this.start=start; this.end=end;
         }
+        static Draft fromExtracted(CharSequence text, int startOffset, int partialStartOffset,
+                                   int partialEndOffset, int selectionStart, int selectionEnd) {
+            // Android defines -1 in partialStartOffset as full text. partialEndOffset
+            // only describes the end of a partial change; Chromium sets it to text.length()
+            // on full extracts. Keep rejecting partial updates and nonzero absolute offsets.
+            if(text==null||startOffset!=0||partialStartOffset!=-1)return null;
+            try {
+                return new Draft(text.toString(),Math.min(selectionStart,selectionEnd),Math.max(selectionStart,selectionEnd));
+            }catch(IllegalArgumentException ex){return null;}
+        }
+        boolean corroboratedBy(CharSequence before,CharSequence after,CharSequence selected){
+            return before!=null&&after!=null&&before.toString().equals(text.substring(0,start))
+                &&after.toString().equals(text.substring(end))
+                &&(start==end?(selected==null||selected.length()==0):(selected!=null&&selected.toString().equals(source())));
+        }
         String source() { return start==end ? text : text.substring(start,end); }
         int replaceStart() { return start==end ? 0 : start; }
         int replaceEnd() { return start==end ? text.length() : end; }
