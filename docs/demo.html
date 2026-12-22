@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Keyboard · interactive prototype</title>
+<style>
+:root{--ink:#1c2530;--muted:#657180;--line:#dce1e7;--background:#f6f7f9;--lav:#eae6f5;--purple:#6550a5;--success:#e6f0eb;--white:#fff}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:15px/1.45 Roboto,"Segoe UI",Arial,sans-serif;background:#eef0f4}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;background:white;border:1px solid var(--line);border-radius:11px;padding:9px 13px;font-weight:600;transition:background .12s,border-color .12s}button:hover{background:#f1eef8;border-color:#b9addd}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--purple);outline-offset:2px}button.primary{color:white;background:var(--purple);border-color:var(--purple);border-radius:24px}button.primary:hover{background:#564091}button.active{background:var(--lav);border-color:var(--lav);color:#504568}button.danger{color:#9e3f45}
+main{max-width:1120px;padding:22px 24px;min-height:100vh;margin:auto;display:grid;grid-template-columns: minmax(270px,1fr) 390px minmax(205px,.8fr);gap:28px;align-items:start}.review{padding-top:40px}.eyebrow{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:700;color:var(--purple)}h1{font-size:38px;line-height:1.05;letter-spacing:-1.4px;margin:12px 0}h2{font-size:18px;margin:0 0 8px}p{margin:0 0 12px}.lead{color:var(--muted);max-width:30ch}.label{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.3px;text-transform:uppercase}.sub{color:var(--muted);font-size:13px}.scenario{padding:18px 0;border-top:1px solid #d5d9e0;margin-top:18px}.scenario button{width:100%;margin-top:8px;text-align:left}.scenario button span{display:block;color:var(--muted);font-size:12px;font-weight:400}.fine{font-size:12px;color:var(--muted)}.badge{display:inline-flex;align-items:center;gap:6px;border-radius:20px;background:#e6f0eb;color:#37594a;font-size:12px;padding:6px 10px;font-weight:600}.badge:before{content:"";width:7px;height:7px;border-radius:100%;background:#51926e}
+.phone{height:844px;width:390px;max-width:100%;background:var(--background);border:1px solid #c8cdd5;border-radius:28px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 50px #25324426;position:relative}.status{background:white;display:flex;justify-content:space-between;padding:8px 17px;font-size:12px;line-height:16px;flex-shrink:0;height:32px}.status span:last-child{color:var(--muted)}.host{background:#e8edf2;padding:16px;flex:0 0 265px;display:flex;flex-direction:column;gap:12px;min-height:0}.host-title{display:flex;align-items:baseline;gap:8px}.host-title strong{font-size:18px}.bubble{padding:11px 12px;background:white;border:1px solid var(--line);border-radius:12px;width:fit-content;max-width:100%;font-size:15px}.bubble .label{margin-bottom:4px}.draftbox{background:white;border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;flex:1;min-height:0}.draftbox:focus-within{border-color:var(--purple)}#draft{width:100%;resize:none;border:0;outline:none!important;font-size:15px;padding:4px 0;min-height:58px;flex:1;background:transparent}.draftbox small{font-size:10px;color:var(--muted)}.panel{padding:16px;overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}.panel.full{padding-top:0}.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px}.topbar h2{margin:0;font-size:19px}.full .topbar{background:white;margin:0 -16px 4px;padding:17px 16px}.tabs,.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.card{padding:10px 11px;text-align:left;min-height:68px;border-radius:12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}.card strong{font-size:14px;font-weight:600}.card small{font-size:11px;font-weight:400;color:var(--muted);line-height:1.3}.footer{display:flex;align-items:center;gap:9px;margin-top:2px}.footer button{flex:1}.footer span{font-size:11px;color:var(--muted);white-space:nowrap}.nav{height:24px;flex-shrink:0;display:grid;place-items:center}.nav:before{content:"";width:106px;height:4px;border-radius:9px;background:#657180}.box{padding:12px;border:1px solid var(--line);border-radius:12px;background:white;overflow-wrap:anywhere;white-space:pre-wrap}.box.green{background:var(--success)}.box .label{display:block;margin-bottom:5px}.box p{margin:0}.note{font-size:12px;color:var(--muted);line-height:1.35}.notice{padding:10px 12px;background:#fff2df;border:1px solid #efd6ab;border-radius:10px;font-size:13px;color:#684d28}.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0}.field{display:flex;flex-direction:column;gap:4px;border:1px solid #c6c1cf;border-radius:12px;padding:8px 12px}.field span{font-size:11px;font-weight:600;color:#5e596a}.field input,.field select,.field textarea{font-size:15px;width:100%;outline:0!important;border:0;background:transparent;padding:0;min-height:25px}.field textarea{resize:vertical;min-height:120px}.field:focus-within{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple)}.entry{background:white;border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;align-items:center;gap:8px}.entry div{flex:1;min-width:0;overflow-wrap:anywhere}.entry strong{display:block}.entry small{color:var(--muted);display:block;font-size:12px}.entry button{padding:8px 11px;flex-shrink:0}.chips{display:flex;gap:6px;overflow:auto;flex-shrink:0}.chips button{font-size:12px;min-height:34px;padding:6px 10px;white-space:nowrap}.spinner{width:26px;height:26px;border:3px solid #e1dceb;border-top-color:var(--purple);border-radius:50%;animation:spin 1s linear infinite;margin:6px auto}@keyframes spin{to{transform:rotate(360deg)}}.keyboard{display:flex;flex-direction:column;gap:5px}.keyrow{display:flex;gap:4px;justify-content:center}.keyrow button{flex:1;padding:5px 0;min-height:36px;font-size:13px;max-width:40px}.keyrow button.space{max-width:none;flex:4}.toast{position:absolute;bottom:32px;left:15px;right:15px;border-radius:12px;background:#27313e;color:white;font-size:13px;padding:10px;text-align:center;z-index:5;pointer-events:none;opacity:0;transition:opacity .15s}.toast.show{opacity:1}.check{display:flex;gap:8px;align-items:center;font-size:13px}.check input{accent-color:var(--purple)}.right{padding-top:40px}.step{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:13px;color:var(--muted)}.step i{font-style:normal;width:27px;height:27px;border:1px solid #cfd4dc;display:grid;place-items:center;border-radius:50%;flex:none;font-weight:bold}.step.now{color:var(--ink);font-weight:600}.step.now i{background:var(--purple);color:white;border-color:var(--purple)}.step.done i{background:#e6f0eb;color:#3f7255;border-color:#e6f0eb}.right hr{border:0;border-top:1px solid #d5d9e0;margin:20px 0}.right button{width:100%;margin-top:10px}.right a{color:var(--purple)}.version-nav{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center}.version-nav button:disabled{opacity:.5;cursor:default;background:white}
+@media(max-width:980px){main{grid-template-columns:1fr 390px;max-width:780px}.right{grid-column:1;grid-row:2;padding:0}.phone{grid-row:1/3;grid-column:2}.review{padding-top:15px}}
+@media(max-width:680px){main{display:flex;flex-direction:column;padding:10px;align-items:center;gap:14px}.phone{order:-1;width:100%;max-width:390px;height: min(844px,calc(100dvh - 20px));min-height:640px;border-radius:22px}.review,.right{width:100%;max-width:390px;padding:12px 4px}.host{flex-basis:240px;padding:12px}.panel{padding:12px}.full .topbar{margin-inline:-12px}.grid{gap:7px}.card{min-height:61px}h1{font-size:30px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body><main>
+<section class="review">
+<div class="eyebrow">Android concept · 0.1</div><h1>Prompt<br>Keyboard</h1>
+<p class="lead">Your usual keyboard, plus the AI actions and reusable text you actually need.</p><span class="badge">Interactive prototype</span>
+<div class="scenario"><div class="label">Try a workflow</div>
+<button data-scenario="rewrite">01 · Proofread a message<span>Preview a correction before replacing it.</span></button>
+<button data-scenario="learn">02 · Learn German<span>Get a correction, explanation and example.</span></button>
+<button data-scenario="snippets">03 · Insert a snippet<span>Search, create and insert saved text.</span></button>
+<button data-scenario="settings">04 · Configure AI<span>Choose provider, model and test a sample key.</span></button>
+</div><p class="fine">This HTML is an offline demonstration. It never contacts an AI provider, reads other apps or sends a message. All demo changes reset on reload. Use dummy keys only.</p>
+</section>
+<div class="phone" aria-label="Interactive Android phone prototype">
+<div class="status"><span>9:41</span><span>5G &nbsp; 86%</span></div>
+<section class="host" id="host"><div class="host-title"><strong>Chat with Alex</strong><span class="sub">· sample app</span></div><div class="bubble"><div class="label">Alex</div>Wann treffen wir uns?</div>
+<div class="draftbox"><label class="label" for="draft">Message draft</label><textarea id="draft" spellcheck="false">Hey was geht heute ich bin vor dem kino warte für dich</textarea><small>Editable · nothing is sent</small></div></section>
+<section class="panel" id="screen" aria-live="polite"></section><div class="nav"></div><div class="toast" id="toast" role="status"></div>
+</div>
+<aside class="right"><div class="label">Current flow</div><div id="steps"></div><hr>
+<h2>Test edge cases</h2><p class="fine">Choose a simulated outcome, then run an AI action. You can change it before a manual retry.</p>
+<label class="field"><span>Simulated AI response</span><select id="demo-response">
+<option value="success">Success</option>
+<option value="network">Network error</option>
+<option value="timeout">No response (timeout)</option>
+<option value="rate">Rate limit (429)</option>
+<option value="server">Provider unavailable (503)</option>
+<option value="format">Incorrect response format</option>
+<option value="auth">API key rejected (401)</option>
+<option value="model">Model unavailable (404)</option>
+<option value="request">Invalid request (400)</option>
+</select></label>
+<label class="check"><input type="checkbox" id="persistent"> Keep failing on automatic retries</label>
+<label class="check"><input type="checkbox" id="missing"> Simulate missing configuration</label>
+<button id="reset">Reset demo</button><hr><p class="fine">This offline demo uses simulated results. The actual Android integration is in the app.</p>
+</aside>
+</main>
+<script>
+(()=>{
+"use strict";
+const $=s=>document.querySelector(s), screen=$("#screen"), draft=$("#draft"), host=$("#host");
+const startDraft="Hey was geht heute ich bin vor dem kino warte für dich";
+const defaults=[
+{id:1,title:"Friendly sign-off",category:"Everyday",body:"Vielen Dank und liebe Grüße!",favorite:true,action:false},
+{id:2,title:"Code review",category:"Work",body:"Review the code. Identify root causes, fix issues and test changes.",favorite:false,action:false},
+{id:3,title:"Professional tone",category:"Work",body:"Rewrite in a professional, concise tone. Keep the meaning.",favorite:false,action:true}];
+const providers={"OpenAI":{model:"gpt-4o-mini",endpoint:"https://api.openai.com/v1",saved:false},"Google Gemini":{model:"gemini-2.5-flash",endpoint:"https://generativelanguage.googleapis.com/v1beta",saved:false},"OpenAI-compatible":{model:"",endpoint:"",saved:false}};
+const state={view:"actions",active:"OpenAI",configured:true,snippets:structuredClone(defaults),category:"All",query:"",managerQuery:"",original:null,result:"",action:"",feedback:false,selection:null,returnView:"actions",provider:"OpenAI",nextId:4,timer:null,token:0,progress:"",progressNote:"",failure:null,actionView:"actions",versions:[],versionIndex:0,regenerating:false};
+providers.OpenAI.saved=true;
+const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const button=(text,action,style="")=>'<button class="'+style+'" data-action="'+action+'">'+escapeHtml(text)+'</button>';
+const card=(title,desc,action)=>'<button class="card" data-action="'+action+'"><strong>'+escapeHtml(title)+'</strong><small>'+escapeHtml(desc)+'</small></button>';
+const versionNav=()=>'<div class="version-nav" aria-label="Result versions"><button data-action="previous-version" '+(state.versionIndex===0?'disabled':'')+'>Previous</button><span class="sub">'+(state.versionIndex+1)+' of '+state.versions.length+'</span><button data-action="next-version" '+(state.versionIndex===state.versions.length-1?'disabled':'')+'>Next</button></div>';
+const versionText=()=>state.versions[state.versionIndex];
+const box=(label,text,green=false)=>'<div class="box '+(green?"green":"")+'"><span class="label">'+escapeHtml(label)+'</span>'+escapeHtml(text)+'</div>';
+const two=(a,b)=>'<div class="two">'+a+b+'</div>';
+const tabs=(sel)=>two(button("AI Actions","actions",sel==="actions"?"active":""),button("Snippets","snippets",sel==="snippets"?"active":""));
+const foot=()=>'<div class="footer">'+button("Back to keyboard","keyboard")+'<span>Never auto-send</span></div>';
+const top=(title,settings=true)=>'<div class="topbar"><h2>'+escapeHtml(title)+'</h2>'+(settings?button("Settings","settings"):"")+'</div>';
+const field=(label,id,value="",placeholder="",type="text")=>'<label class="field"><span>'+escapeHtml(label)+'</span><input id="'+id+'" type="'+type+'" value="'+escapeHtml(value)+'" placeholder="'+escapeHtml(placeholder)+'" autocomplete="off"></label>';
+const toast=(text)=>{const t=$("#toast");t.textContent=text;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),2300)};
+let lastRange={start:0,end:0};
+function captureSelection(){lastRange={start:draft.selectionStart,end:draft.selectionEnd}}
+for(const e of ["select","keyup","pointerup","input"])draft.addEventListener(e,captureSelection);
+function navigate(view){if(state.view==="processing"&&view!=="processing"){clearTimeout(state.timer);state.timer=null;state.token++}state.view=view;render();screen.scrollTop=0}
+function status(){const map={actions:0,german:0,translate:0,custom:0,processing:1,failed:1,missing:1,result:2,keyboard:3,snippets:0,manager:0,edit:0,providers:0,config:0};const n=map[state.view]??0;$("#steps").innerHTML=["Choose an action","Wait for AI","Review the result","Return to normal keyboard"].map((x,i)=>'<div class="step '+(i===n?"now":i<n?"done":"")+'"><i>'+ (i<n?"✓":i+1)+'</i><span>'+x+'</span></div>').join("")}
+function render(){
+ const full=["manager","edit","providers","config"].includes(state.view);host.hidden=full;host.style.display=full?"none":"flex";screen.classList.toggle("full",full);
+ let html="";
+ switch(state.view){
+ case "actions":html=top("Prompt Keyboard")+tabs("actions")+'<div class="sub">Quick actions · selected text or draft</div><div class="grid">'+
+ card("Proofread","Grammar & spelling","run:Proofread")+card("Rewrite","Clear, natural tone","run:Rewrite")+card("Shorten","Keep the meaning","run:Shorten")+card("Translate","Choose language","translate")+card("German learning","Explanations & feedback","german")+card("Custom action","Use your instruction","custom")+"</div>"+foot();break;
+ case "german":html=top("German learning")+tabs("actions")+'<div class="sub">Choose a German-learning action</div><div class="grid">'+[["Natural German","Native-style rewrite"],["Learn B1–B2","Grammar & vocabulary"],["Learn B2–C1","Nuanced feedback"],["Writing B1–B2","Improve your writing"],["Writing B2–C1","Advanced writing"],["Explain German","Meaning and grammar"]].map(([t,d])=>card(t,d,"run:"+t)).join("")+"</div>"+foot();break;
+ case "translate":html=top("Translate")+tabs("actions")+'<div class="sub">Choose output language</div><div class="grid">'+["English","German","Vietnamese","French","Spanish"].map(t=>card(t,"Translate selected text","run:Translate to "+t)).join("")+"</div>"+button("Back","actions")+foot();break;
+ case "custom":html=top("Custom action")+tabs("actions")+'<div class="sub">Saved AI instructions</div>'+state.snippets.filter(s=>s.action).map(s=>card(s.title,s.body,"custom:"+s.id)).join("")+button("Manage prompts","manager")+foot();break;
+ case "processing":html=top(state.action,false)+'<div class="box"><div class="spinner" aria-hidden="true"></div><strong id="request-progress">'+escapeHtml(state.progress)+'</strong><p class="sub" id="request-detail">'+escapeHtml(state.progressNote || "Using "+state.active)+'</p><p class="note">Your original draft remains unchanged.'+(state.regenerating?' Saved versions are kept.':'')+'</p></div>'+button("Cancel","cancel-request");break;
+ case "result":html=top(state.action+" result")+tabs("actions")+'<div class="sub">'+(state.feedback?"Learning feedback · copy only":"Review before replacing")+'</div>'+box("Original",state.original?.source)+box(state.feedback?"Feedback":"Suggested",versionText(),true)+versionNav()+button("Regenerate","regenerate")+'<div class="'+(state.feedback?"two":"three")+'">'+button("Cancel","actions")+button(state.feedback?"Copy feedback":"Copy","copy",state.feedback?"primary":"")+(state.feedback?"":button("Replace","replace","primary"))+'</div><div class="note">'+(state.feedback?"Feedback will not overwrite your draft.":"Replace only if the original draft and selection still match.")+'</div>'+foot();break;
+ case "missing":html=top("No provider configured")+tabs("actions")+'<div class="notice">Add a provider, model and API key before starting AI actions.</div>'+button("Configure provider","settings","primary")+button(state.regenerating?"Back to result":"Cancel","cancel-request")+foot();break;
+ case "failed":html=top("Request failed",false)+'<p class="sub">'+escapeHtml(state.action)+'</p><div class="notice">'+escapeHtml(state.failure.message)+' Your draft is unchanged.'+(state.regenerating?' Your saved versions are still available.':'')+'</div>'+two(button(state.regenerating?"Back to result":"Cancel","cancel-request"),state.failure.fixSettings?button("Open settings","settings","primary"):state.failure.canRetry?button("Retry","retry","primary"):button("Choose action","cancel-request","primary"))+foot();break;
+ case "snippets":html=top("Prompt Keyboard")+tabs("snippets")+'<div class="sub">Saved snippets · no AI request</div><div class="searchrow"><input aria-label="Search snippets" id="search" class="field" placeholder="Search snippets" value="'+escapeHtml(state.query)+'">'+button("Manage","manager")+'</div><div class="chips">'+["All","Favorites",...new Set(state.snippets.filter(s=>!s.action).map(s=>s.category).filter(Boolean))].map(c=>button(c,"category:"+c,state.category===c?"active":"")).join("")+'</div><div id="snippet-list"></div>'+button("+ New snippet","new")+foot();break;
+ case "manager":html=top("Snippets",false)+'<p class="sub">Save once, insert anywhere. Add snippets or AI instructions.</p><input class="field" aria-label="Search all snippets" id="manager-search" placeholder="Search all snippets" value="'+escapeHtml(state.managerQuery)+'">'+button("+ New snippet","new","primary")+'<div id="manager-list"></div>'+button("Back to keyboard","snippets");break;
+ case "edit":{const s=state.editId?state.snippets.find(s=>s.id===state.editId):null;html=top(s?"Edit snippet":"New snippet",false)+'<p class="sub">This demo keeps snippets in memory.</p>'+field("Title","title",s?.title,"Code review")+field("Category","category",s?.category,"Work")+'<label class="field"><span>Text or AI instruction</span><textarea id="body" placeholder="Enter your snippet">'+escapeHtml(s?.body)+'</textarea></label><label class="check"><input id="favorite" type="checkbox" '+(s?.favorite?"checked":"")+'> Favorite</label><label class="check"><input id="isaction" type="checkbox" '+(s?.action?"checked":"")+'> Use as custom AI action</label>'+two(button("Cancel","manager"),button("Save snippet","save-snippet","primary"))+(s?button("Delete snippet","delete:"+s.id,"danger"):"");break}
+ case "providers":html=top("AI providers",false)+'<p class="sub">Select the provider for AI actions.</p><div class="label">Active provider</div>'+Object.entries(providers).map(([name,p])=>card(name+(state.active===name?" · selected":""),name==="OpenAI-compatible"?"Use an HTTPS compatible endpoint (e.g. 9Router).":p.saved?"Sample key configured": "Use your own API key.","provider:"+name)).join("")+button("Back to keyboard",state.returnView);break;
+ case "config":{const p=providers[state.provider];html=top("Settings",false)+'<p class="sub">Simple configuration. No account needed.</p><div class="label">AI provider</div>'+card(state.provider,"Provider (tap to change)","providers")+field("Endpoint","endpoint",p.endpoint,"https://api.example.com/v1")+field("Model","model",p.model,"Your chosen model")+field("API key (dummy only)","api-key","",p.saved?"Sample key saved · enter to replace":"Enter any dummy value","password")+two(button("Test connection","test","primary"),button("Save provider","save-provider","primary"))+'<div class="note" id="connection">No real keys are needed. All requests are simulated.</div><div class="label">Behavior</div>'+box("Review before replace","Enabled · confirm every replacement")+box("German learning","Copy feedback only by default.")+button("Back to keyboard",state.returnView);break}
+ case "keyboard":html=top("Regular keyboard",false)+'<p class="sub">Sample typing keyboard · draft stays in the host app</p><div class="keyboard">'+["qwertyuiop","asdfghjkl","zxcvbnm"].map(row=>'<div class="keyrow">'+[...row].map(c=>button(c,"char:"+c)).join("")+"</div>").join("")+'<div class="keyrow">'+button("⌫","backspace")+'<button class="space" data-action="char: ">Space</button>'+button(".","char:.")+'</div></div>'+button("Open Prompt Keyboard","actions","primary");break;
+ }
+ screen.innerHTML=html;status();
+ if(state.view==="snippets"||state.view==="manager"){renderList();const input=$(state.view==="snippets"?"#search":"#manager-search");input.addEventListener("input",()=>{state[state.view==="snippets"?"query":"managerQuery"]=input.value;renderList()})}
+}
+function renderList(){const managing=state.view==="manager",q=(managing?state.managerQuery:state.query).toLowerCase(),list=state.snippets.filter(s=>(managing||!s.action)&&(managing||state.category==="All"||(state.category==="Favorites"?s.favorite:state.category===s.category))&&(s.title+" "+s.category+" "+s.body).toLowerCase().includes(q));
+ $(managing?"#manager-list":"#snippet-list").innerHTML=list.length?list.map(s=>'<div class="entry" style="margin-bottom:8px"><div><strong>'+escapeHtml((s.favorite?"★ ":"")+s.title)+'</strong><small>'+escapeHtml(s.category+(s.action?" · AI action":""))+'</small><small>'+escapeHtml(s.body)+'</small></div>'+button(managing?"Edit":"Insert",(managing?"edit:":"insert:")+s.id)+'</div>').join(""):'<div class="note">No matching snippets.</div>'}
+function demoAnswer(action,source){const german=/^(Learn|Writing|Explain)/.test(action);if(german)return "Corrected: Ich warte auf dich.\n\nWhy: warten auf + Akkusativ means waiting for someone. Für dich means for your benefit.\n\nAnother example: Ich warte am Bahnhof auf dich.";
+ if(action==="Translate to English")return source.includes("warte")?"I'm waiting for you.":"[Demo translation into English] "+source;
+ if(action.startsWith("Translate to "))return "[Demo translation into "+action.slice(13)+"] "+source;
+ if(source===startDraft){return action==="Shorten"?"Ich warte vor dem Kino auf dich.":"Hey, was geht heute? Ich bin vor dem Kino und warte auf dich."}
+ if(/Ich warte für dich/i.test(source))return source.replace(/warte für dich/gi,"warte auf dich");
+ if(action==="Shorten")return source.split(/\s+/).slice(0,Math.min(12,source.split(/\s+/).length)).join(" ");
+ return source.charAt(0).toUpperCase()+source.slice(1).trim().replace(/\s+/g," ").replace(/([^.!?])$/,"$1.");}
+const demoFailures={
+ network:{message:"The connection dropped.",retryable:true},
+ timeout:{message:"The request timed out without a response.",retryable:true},
+ rate:{message:"The provider is rate limiting requests (429).",retryable:true,retryAfterMs:1800},
+ server:{message:"The provider is temporarily unavailable (503).",retryable:true},
+ format:{message:"The response still isn't in the expected format after one correction."},
+ auth:{message:"The provider rejected the API key (401). Check your key in Settings.",fixSettings:true},
+ model:{message:"The selected model isn't available (404). Choose another model in Settings.",fixSettings:true},
+ request:{message:"The provider rejected the request (400). Change your text or choose another action.",fixSettings:false}
+};
+function variedAnswer(action,source,index){
+ const answer=demoAnswer(action,source);
+ if(!index)return answer;
+ if(/^(Learn|Writing|Explain)/.test(action)){
+   const examples=["Sie wartet vor dem Kino auf ihre Freunde.","Kannst du kurz auf mich warten?","Wir warten schon seit zehn Minuten auf den Bus."];
+   return answer.split("\n\nAnother example:")[0]+"\n\nAnother example: "+examples[(index-1)%examples.length];
+ }
+ if(source===startDraft&&!action.startsWith("Translate")){
+   const samples=action==="Shorten"
+     ? ["Ich warte draußen vorm Kino auf dich.","Vorm Kino warte ich auf dich.","Ich bin vorm Kino und warte auf dich."]
+     : ["Hey, was geht heute? Ich warte vor dem Kino auf dich.","Hey, was geht heute? Ich bin schon vor dem Kino und warte auf dich.","Hey! Was geht heute? Vor dem Kino warte ich auf dich."];
+   return samples[(index-1)%samples.length];
+ }
+ // A visible demo marker avoids presenting arbitrary local text transforms as AI output.
+ return "[Simulated alternative "+(index+1)+"] "+answer;
+}
+function start(action,feedback=false){
+ if(state.view==="processing")return;
+ const text=draft.value;
+ const start=draft.selectionStart,end=draft.selectionEnd;
+ const source=start!==end?text.slice(start,end):text;
+ if(!source.trim()){toast("Type or select text first.");return}
+ state.action=action;state.feedback=feedback;state.actionView=state.view;
+ state.original={text,start,end,source};
+ state.versions=[];state.versionIndex=0;
+ runRequest(false);
+}
+function runRequest(regenerating){
+ if(state.view==="processing")return;
+ state.regenerating=regenerating;state.failure=null;
+ if($("#missing").checked||!state.configured){navigate("missing");return}
+ const {action,original}=state;
+ const variant=state.versions.length;
+ const scenario=$("#demo-response").value;
+ const persistent=$("#persistent").checked;
+ let attempts=0,retries=0,corrected=false;
+ const token=++state.token;
+ const schedule=(fn,ms)=>{
+   state.timer=setTimeout(()=>{
+     if(token!==state.token||state.view!=="processing")return;
+     state.timer=null;fn();
+   },ms);
+ };
+ const progress=(title,detail="")=>{
+   state.progress=title;state.progressNote=detail;
+   if(state.view!=="processing"){
+     navigate("processing");
+     screen.querySelector('[data-action="cancel-request"]').focus();
+   }else{
+     $("#request-progress").textContent=title;
+     $("#request-detail").textContent=detail || "Using "+state.active;
+   }
+ };
+ const fail=(kind,retriesSpent=false)=>{
+   const failure=demoFailures[kind];
+   state.failure={...failure,canRetry:failure.retryable||kind==="format",
+     message:failure.message+(retriesSpent?" Two automatic retries were attempted.":"")};
+   navigate("failed");
+ };
+ const attempt=()=>{
+   attempts++;
+   const kind=attempts===1||persistent?scenario:"success";
+   schedule(()=>{
+     const failure=demoFailures[kind];
+     if(failure?.retryable){
+       if(retries===2){fail(kind,true);return}
+       retries++;
+       const delay=Math.max(700*2**(retries-1),failure.retryAfterMs??0);
+       progress("Retrying ("+(retries+1)+"/3)…",
+         failure.message+(failure.retryAfterMs?" Waiting "+(delay/1000).toFixed(1)+" s as requested.":""));
+       schedule(attempt,delay);
+       return;
+     }
+     if(failure&&kind!=="format"){fail(kind);return}
+     const reply=kind==="format"?'{ "unexpected": true }':JSON.stringify({result:variedAnswer(action,original.source,variant)});
+     let payload;
+     try{payload=JSON.parse(reply)}catch{}
+     if(typeof payload?.result!=="string"||!payload.result.trim()){
+       if(corrected){fail("format");return}
+       corrected=true;
+       progress("Correcting response format (1/1)…","The first reply wasn't usable. Asking for the expected format.");
+       schedule(attempt,500);
+       return;
+     }
+     state.versions.push(payload.result);
+     state.versionIndex=state.versions.length-1;
+     state.regenerating=false;
+     navigate("result");
+   },kind==="timeout"?1500:700);
+ };
+ progress(regenerating?"Generating another version…":"Processing your text…");
+ attempt();
+}
+function insertText(text,selection=lastRange){const start=Math.min(selection.start,draft.value.length),end=Math.min(selection.end,draft.value.length);draft.setRangeText(text,start,end,"end");captureSelection()}
+function handle(a){
+ if(a.startsWith("run:")){const action=a.slice(4);start(action,/^(Learn|Writing|Explain)/.test(action));return}
+ if(a.startsWith("custom:")){const s=state.snippets.find(x=>x.id===+a.slice(7));if(s)start(s.title);return}
+ if(a.startsWith("provider:")){state.provider=a.slice(9);navigate("config");return}
+ if(a.startsWith("category:")){state.category=a.slice(9);navigate("snippets");return}
+ if(a.startsWith("insert:")){const s=state.snippets.find(x=>x.id===+a.slice(7));if(s){insertText(s.body);navigate("keyboard");toast("Snippet inserted · not sent")}return}
+ if(a.startsWith("edit:")){state.editId=+a.slice(5);navigate("edit");return}
+ if(a.startsWith("delete:")){if(confirm("Delete this demo snippet?")){state.snippets=state.snippets.filter(x=>x.id!==+a.slice(7));navigate("manager")}return}
+ if(a.startsWith("char:")){insertText(a.slice(5));return}
+ switch(a){
+ case "settings":state.returnView=state.view==="snippets"?"snippets":state.regenerating?"result":"actions";navigate("providers");break;
+ case "new":state.editId=null;navigate("edit");break;
+ case "cancel-request":{
+   const view=state.regenerating?"result":state.actionView;
+   state.regenerating=false;navigate(view);break;
+ }
+ case "retry":if(state.view==="failed"&&state.failure?.canRetry)runRequest(state.regenerating);break;
+ case "regenerate":if(state.view==="result")runRequest(true);break;
+ case "previous-version":
+ case "next-version":{
+   if(state.view!=="result")break;
+   state.versionIndex=Math.min(state.versions.length-1,Math.max(0,state.versionIndex+(a==="previous-version"?-1:1)));
+   render();
+   const current=screen.querySelector('[data-action="'+a+'"]:not(:disabled)');
+   (current||screen.querySelector('.version-nav button:not(:disabled)'))?.focus();
+   break;
+ }
+ case "copy":{const copy=versionText();if(state.view!=="result"||!copy)break;try{if(navigator.clipboard)navigator.clipboard.writeText(copy).then(()=>toast("Copied")).catch(()=>fallbackCopy(copy));else fallbackCopy(copy)}catch{fallbackCopy(copy)}break}
+ case "replace":{const selected=versionText();if(state.view!=="result"||state.feedback||!selected)return;const o=state.original;if(!o||o.text!==draft.value||o.start!==draft.selectionStart||o.end!==draft.selectionEnd){toast("Draft or selection changed. Use Copy instead.");return}const sel=o.start===o.end?{start:0,end:o.text.length}:o;insertText(selected,sel);navigate("keyboard");toast("Draft replaced · not sent");break}
+ case "test":{const ok=validateProvider();if(!ok)return;$("#connection").textContent="Testing a simulated request…";const node=$("#connection");setTimeout(()=>{if(node.isConnected)node.textContent="✓ Simulated connection successful."},650);break}
+ case "save-provider":{if(!validateProvider())return;const p=providers[state.provider];p.endpoint=$("#endpoint").value.trim();p.model=$("#model").value.trim();p.saved=true;state.active=state.provider;state.configured=true;$("#missing").checked=false;$("#api-key").value="";navigate(state.returnView);toast("Demo provider saved");break}
+ case "save-snippet":{const t=$("#title").value.trim(),body=$("#body").value;if(!t||!body.trim()){toast("Enter a title and text.");return}const entry={id:state.editId||state.nextId++,title:t,category:$("#category").value.trim()||"General",body,favorite:$("#favorite").checked,action:$("#isaction").checked};state.snippets=state.snippets.filter(s=>s.id!==entry.id);state.snippets.push(entry);navigate("manager");toast("Snippet saved");break}
+ case "backspace":{const sel=lastRange;insertText("",sel.start===sel.end?{start:Math.max(0,sel.start-1),end:sel.end}:sel);break}
+ default:navigate(a)
+ }}
+function validateProvider(){const p=providers[state.provider];let url;try{url=new URL($("#endpoint").value);if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash)throw Error()}catch{$("#connection").textContent="Enter a valid HTTPS base URL.";return false}if(!$("#model").value.trim()){$("#connection").textContent="Choose a model.";return false}if(!p.saved&&!$("#api-key").value.trim()){$("#connection").textContent="Enter a dummy API key.";return false}return true}
+function fallbackCopy(value){const a=document.createElement("textarea");a.value=value;document.body.append(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();toast(ok?"Copied":"Select the result and copy manually.");}
+screen.addEventListener("click",e=>{const b=e.target.closest("[data-action]");if(b)handle(b.dataset.action)});
+document.querySelectorAll("[data-scenario]").forEach(b=>b.onclick=()=>{const v=b.dataset.scenario;if(v==="rewrite"){draft.value=startDraft;draft.setSelectionRange(draft.value.length,draft.value.length);captureSelection();navigate("actions")}if(v==="learn"){draft.value="Ich warte für dich.";draft.setSelectionRange(draft.value.length,draft.value.length);captureSelection();navigate("german")}if(v==="snippets"){draft.value="";draft.setSelectionRange(0,0);captureSelection();navigate("snippets")}if(v==="settings"){state.returnView="actions";navigate("providers")}});
+$("#reset").onclick=()=>location.reload();
+draft.setSelectionRange(draft.value.length,draft.value.length);captureSelection();render();
+})();
+</script></body></html>

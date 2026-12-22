@@ -1,0 +1,54 @@
+# Prompt Keyboard
+
+A native companion keyboard for Android 11 (API 30) and newer. It inserts local snippets and runs opt-in AI actions on a draft or selection. It is not a replacement for your regular typing keyboard.
+
+**Prototype 0.2.0.** Open [the standalone HTML demo](docs/demo.html) locally to try the flow without a phone or API key. The demo never contacts a provider; use dummy values only.
+
+## Try it on Android
+
+1. Build and install the debug APK, then open **Prompt Keyboard** and enable it in Android's on-screen keyboard settings.
+2. In **AI providers**, choose OpenAI, Google Gemini, or an OpenAI-compatible provider. Enter the model ID and your own API key. Compatible providers need a reachable HTTPS base URL ending in the provider's API path, often `/v1`. A server running on your computer's localhost is not reachable at Android's localhost.
+3. **Test connection** sends synthetic sample text and can use a small amount of quota. Save the settings when ready. Each provider's API key is encrypted with Android Keystore.
+4. Type a draft in the app's test field or another app. Switch to Prompt Keyboard with the Android input-method chooser. Select text first to act on a selection.
+5. Choose Proofread, Rewrite, Shorten, Translate, German learning, or a saved custom instruction. Review the result before pressing **Copy** or **Replace**. German learning feedback is copy-only. If the editor does not supply a complete snapshot, only Copy is available.
+6. **Regenerate** requests another version of the same original selection and action, never a rewrite of the last response. **Previous/Next** browse up to ten successful versions. Copy/Replace uses the displayed version. A failed or cancelled regeneration retains earlier results while you stay in the same editor. Exact duplicate results are not added; the provider may still return identical text.
+7. Snippets are entirely local. Use the manager to create, edit, categorize, favorite, or delete snippets or mark them as AI instructions. **Back to keyboard** switches to your previous keyboard where Android permits, otherwise opens the chooser.
+
+## Request behavior and privacy
+
+- Only explicit AI actions send draft text to the provider you configure. Snippets are local and the app never presses Send. No account, analytics, accessibility service, or clipboard history is used.
+- Network/timeouts, HTTP 429 and server errors can retry up to twice with backoff. The provider's `Retry-After` delay is honored within the 45-second action budget; the retry is not sent early if the delay exceeds that budget. An unusable response can receive one correction attempt. Other 4xx responses, TLS errors, and explicit blocks are not retried. Retries and regeneration can consume provider quota, and a timed-out request may have been processed before the retry.
+- HTTPS only, no automatic redirects, and no raw provider errors shown. The keyboard cancels outstanding requests and forgets draft/results on editor changes. Original drafts and results are held in memory during the session, not persisted.
+- Password, non-text and no-personalized-learning fields are not read or modified. Replace requires the current input connection and editor session to still match, then checks the complete text and selection before and after selecting the original replacement range. Changed or unverifiable drafts are not overwritten.
+- Test data and examples are synthetic. Do not commit provider keys, custom snippets, local build config, signing keys, or APKs.
+
+## Reproducible build and verification
+
+Install **JDK 17+**, **Gradle 8.9**, Android SDK platform **35**, and build-tools **35.0.0**. Set `ANDROID_HOME` to the SDK location, then run:
+
+```sh
+gradle :app:assembleDebug
+```
+
+The Gradle build uses Android Gradle Plugin **8.7.3**. The project can also be opened in Android Studio. No third-party runtime libraries are bundled.
+
+For a Gradle-free Linux build with the same SDK and build-tools, download the **ECJ 3.40.0** JAR from Maven Central and run `ECJ_JAR=/path/to/ecj-3.40.0.jar bash build-apk.sh`. This additionally needs Python 3, `zip`, and `keytool`. The script makes a disposable local debug signing key in `build/` and verifies the APK signature. It never uses or bundles a provider API key. Installable APKs built with different signing certificates cannot update one another. Only uninstall an existing build if you accept losing its settings.
+
+The JVM tests also run without Android or real providers. Download **org.json:json:20240303** from Maven Central and run:
+
+```sh
+JSON_JAR=/path/to/json-20240303.jar bash tests/run-host-tests.sh
+```
+
+On a JRE-only machine, pass `ECJ_JAR` to the test command too. Host tests use mocked HTTPS and verify editor-snapshot decisions, request formatting, response validation, cancellation, retry policy and version selection. They do not prove compatibility with a specific editor, Android runtime, or a live provider.
+
+### Device smoke checklist
+
+- Enable the keyboard, type in the test field, and insert a snippet.
+- Save a disposable provider configuration. Proofread a selection, Regenerate twice, navigate to an earlier result and verify Copy or Replace uses it.
+- Cancel during generation and confirm the last selected successful result is still available.
+- Try editing or switching the target before Replace; original results must not overwrite the new text or editor.
+- Try a password and an incognito/no-learning field. No data-reading or writing actions should be available.
+- Check keyboard selection, view scrolling, and Replace in a real messaging app before daily use.
+
+Live provider and physical-device tests require your own API key and Android device.

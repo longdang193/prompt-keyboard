@@ -1,0 +1,5 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+  android:settingsActivity="io.promptkeyboard.MainActivity"
+  android:supportsSwitchingToNextInputMethod="true">
+  <subtype android:imeSubtypeLocale="en_US" android:imeSubtypeMode="keyboard" android:label="Prompt Keyboard"/>
+</input-method>
