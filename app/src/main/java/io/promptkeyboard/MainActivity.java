@@ -12,11 +12,11 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
-    private Ui ui;private Store store;private LinearLayout root,body;private EditText demo;
+    private Ui ui;private Store store;private LinearLayout root,body;private EditText demo;private String demoText="Ich warte für dich.";
     private final ThreadPoolExecutor worker=(ThreadPoolExecutor)Executors.newFixedThreadPool(2);
     private final Handler main=new Handler(Looper.getMainLooper());
     private AiClient.Call testCall;private Future<?> testFuture;private Runnable testDeadline;private long screenGeneration=0;
-    @Override public void onCreate(Bundle b){super.onCreate(b);ui=new Ui(this);store=new Store(this);route(getIntent());}
+    @Override public void onCreate(Bundle b){super.onCreate(b);store=new Store(this);route(getIntent());}
     @Override public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);route(i);}
     @Override public void onDestroy(){cancelTest();worker.shutdownNow();super.onDestroy();}
     private void route(Intent i){String page=i.getStringExtra("page");if("settings".equals(page))providers();else if("snippets".equals(page))manager();else if("new".equals(page))edit(null);else home();}
@@ -31,10 +31,11 @@ public final class MainActivity extends Activity {
         clearTest();
     }
     private void base(String title,String subtitle){
-        cancelTest();ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Ui.BG);
-        root=ui.column();LinearLayout header=ui.column();header.setBackgroundColor(android.graphics.Color.WHITE);
-        header.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));ui.add(header,ui.text(title,24,Ui.TEXT,true));ui.gap(header,6);ui.add(header,ui.small(subtitle));ui.add(root,header);
-        body=ui.column();body.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(24));ui.add(root,body);scroll.addView(root);setContentView(scroll);
+        cancelTest();ui=new Ui(this,store.appearance());
+        ScrollView scroll=new ScrollView(ui.c);scroll.setFillViewport(true);scroll.setBackgroundColor(ui.colors.bg);
+        root=ui.column();LinearLayout header=ui.column();header.setBackgroundColor(ui.colors.surface);
+        header.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));ui.add(header,ui.text(title,24,ui.colors.text,true));ui.gap(header,6);ui.add(header,ui.small(subtitle));ui.add(root,header);
+        body=ui.column();body.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(24));ui.add(root,body);scroll.addView(root);setContentView(scroll);ui.styleBars(getWindow(),true);
         if(Build.VERSION.SDK_INT>=35)scroll.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
@@ -42,11 +43,15 @@ public final class MainActivity extends Activity {
     private void home(){
         base("Prompt Keyboard","A small companion for your regular Android keyboard.");
         ui.add(body,ui.small("GET STARTED"));ui.gap(body,8);
-        ui.add(body,ui.card("1. Enable Prompt Keyboard","Open Android keyboard settings and enable Prompt Keyboard.",android.graphics.Color.WHITE,()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));ui.gap(body,8);
-        ui.add(body,ui.card("2. Switch keyboards","Choose Prompt Keyboard when you want an AI action or snippet.",android.graphics.Color.WHITE,()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker()));ui.gap(body,12);
+        ui.add(body,ui.card("1. Enable Prompt Keyboard","Open Android keyboard settings and enable Prompt Keyboard.",ui.colors.surface,()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));ui.gap(body,8);
+        ui.add(body,ui.card("2. Switch keyboards","Choose Prompt Keyboard when you want an AI action or snippet.",ui.colors.surface,()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker()));ui.gap(body,12);
         ui.pair(body,ui.button("AI providers",true,this::providers),ui.button("Manage snippets",false,this::manager));
+        ui.add(body,ui.button("Appearance · "+store.appearance().label,false,()->{
+            if(demo!=null)demoText=demo.getText().toString();
+            appearance(this::home);
+        }));ui.gap(body,8);
         ui.add(body,ui.small("TRY IT HERE · This draft is not sent anywhere unless you choose an AI action."));
-        demo=ui.field("Type a test draft","Ich warte für dich.",false,true);ui.gap(body,8);ui.add(body,demo);ui.gap(body,8);
+        demo=ui.field("Type a test draft",demoText,false,true);ui.gap(body,8);ui.add(body,demo);ui.gap(body,8);
         ui.add(body,ui.button("Focus draft & choose keyboard",false,()->{demo.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();}));
         ui.gap(body,12);ui.line(body,"Private by design","Snippets and keys stay on your device. AI actions explicitly send selected text or the complete draft to your configured provider. No automatic sending.");
     }
@@ -55,13 +60,26 @@ public final class MainActivity extends Activity {
         ui.add(body,ui.small("ACTIVE PROVIDER · "+store.active().label));ui.gap(body,8);
         for(Core.Provider v:Core.Provider.values()){
             String desc=v==Core.Provider.OPENAI?"Use your own OpenAI API key.":v==Core.Provider.GEMINI?"Use your own Google Gemini API key.":"Use an HTTPS OpenAI-compatible endpoint, e.g. 9Router.";
-            ui.add(body,ui.card(v.label,desc,android.graphics.Color.WHITE,()->configure(v)));ui.gap(body,10);
+            ui.add(body,ui.card(v.label,desc,ui.colors.surface,()->configure(v)));ui.gap(body,10);
         }
+        ui.add(body,ui.button("Appearance · "+store.appearance().label,false,()->appearance(this::providers)));ui.gap(body,8);
         ui.add(body,ui.button(getIntent().hasExtra("page")?"Back to keyboard":"Back",false,()->{if(getIntent().hasExtra("page"))finish();else home();}));
+    }
+    private void appearance(Runnable back){
+        base("Appearance","Applies to Prompt Keyboard and its companion app.");
+        Appearance.Mode selected=store.appearance();
+        for(Appearance.Mode mode:Appearance.Mode.values()){
+            boolean active=mode==selected;
+            ui.add(body,ui.card(mode.label+(active?" · selected":""),mode.description,
+                active?ui.colors.selected:ui.colors.surface,()->{
+                    if(store.appearance()!=mode){store.saveAppearance(mode);appearance(back);}
+                }));ui.gap(body,8);
+        }
+        ui.add(body,ui.button("Back",false,back));
     }
     private void configure(Core.Provider provider){
         base("Settings","Simple configuration. No account needed.");ui.add(body,ui.small("AI PROVIDER"));ui.gap(body,8);
-        ui.add(body,ui.card("Provider (tap to change)",provider.label,android.graphics.Color.WHITE,this::providers));ui.gap(body,10);
+        ui.add(body,ui.card("Provider (tap to change)",provider.label,ui.colors.surface,this::providers));ui.gap(body,10);
         EditText endpoint=ui.field("https://api.example.com/v1",store.endpoint(provider),false,false);
         endpoint.setEnabled(provider==Core.Provider.COMPATIBLE);if(provider==Core.Provider.COMPATIBLE)ui.labeled(body,"Endpoint",endpoint);
         EditText model=ui.field("Your chosen model",store.model(provider),false,false);ui.labeled(body,"Model",model);
@@ -95,7 +113,7 @@ public final class MainActivity extends Activity {
             try{store.save(config);key.setText("");Toast.makeText(this,"Provider saved",Toast.LENGTH_SHORT).show();if(getIntent().hasExtra("page"))finish();else providers();}
             catch(Exception ex){status.setText("Could not save credentials securely.");}
         }));
-        if(saved){ui.add(body,ui.button("Remove saved key",false,()->new AlertDialog.Builder(this).setTitle("Remove saved key?")
+        if(saved){ui.add(body,ui.button("Remove saved key",false,()->new AlertDialog.Builder(ui.c).setTitle("Remove saved key?")
             .setMessage("This provider will require a new key.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{store.clearKey(provider);configure(provider);}).show()));ui.gap(body,8);}
         ui.add(body,ui.small("Keys saved locally with Android Keystore encryption. Never included in snippets or logs."));ui.gap(body,14);
         ui.add(body,ui.small("BEHAVIOR"));ui.gap(body,8);
@@ -111,7 +129,7 @@ public final class MainActivity extends Activity {
         Runnable render=()->{
             items.removeAllViews();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
             List<SnippetCatalog.Snippet> entries;try{entries=store.sortedSnippets();}catch(RuntimeException e){ui.add(items,ui.small("Saved snippets could not be read."));return;}
-            for(SnippetCatalog.Snippet s:entries)if(s.matchesNormalized(q)){ui.add(items,ui.card((s.favorite?"★ ":"")+s.title+(s.action?" · AI action":""),s.category+" · "+s.body,android.graphics.Color.WHITE,()->edit(s)));ui.gap(items,8);}
+            for(SnippetCatalog.Snippet s:entries)if(s.matchesNormalized(q)){ui.add(items,ui.card((s.favorite?"★ ":"")+s.title+(s.action?" · AI action":""),s.category+" · "+s.body,ui.colors.surface,()->edit(s)));ui.gap(items,8);}
             if(items.getChildCount()==0)ui.add(items,ui.small("No matching snippets."));
         };
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){render.run();}public void afterTextChanged(Editable e){}});
@@ -123,8 +141,8 @@ public final class MainActivity extends Activity {
         EditText category=ui.field("Category",existing==null?"":existing.category,false,false);
         EditText content=ui.field("Snippet or instruction",existing==null?"":existing.body,false,true);
         ui.labeled(body,"Title",title);ui.labeled(body,"Category",category);ui.labeled(body,"Text",content);
-        CheckBox favorite=new CheckBox(this);favorite.setText("Favorite");favorite.setChecked(existing!=null&&existing.favorite);ui.add(body,favorite);
-        CheckBox action=new CheckBox(this);action.setText("Use as a custom AI action");action.setChecked(existing!=null&&existing.action);ui.add(body,action);ui.gap(body,10);
+        CheckBox favorite=ui.checkBox("Favorite",existing!=null&&existing.favorite);ui.add(body,favorite);
+        CheckBox action=ui.checkBox("Use as a custom AI action",existing!=null&&existing.action);ui.add(body,action);ui.gap(body,10);
         TextView error=ui.small("");ui.add(body,error);
         ui.pair(body,ui.button("Cancel",false,this::manager),ui.button("Save snippet",true,()->{
             String t=title.getText().toString().trim(),c=category.getText().toString().trim(),b=content.getText().toString();
@@ -132,7 +150,7 @@ public final class MainActivity extends Activity {
             try{store.saveSnippet(new SnippetCatalog.Snippet(existing==null?UUID.randomUUID().toString():existing.id,t,c,b,favorite.isChecked(),action.isChecked()));manager();}
             catch(RuntimeException e){error.setText("Could not save snippet.");}
         }));
-        if(existing!=null)ui.add(body,ui.button("Delete snippet",false,()->new AlertDialog.Builder(this).setTitle("Delete snippet?").setMessage(existing.title)
+        if(existing!=null)ui.add(body,ui.button("Delete snippet",false,()->new AlertDialog.Builder(ui.c).setTitle("Delete snippet?").setMessage(existing.title)
             .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{store.deleteSnippet(existing.id);manager();}).show()));
     }
 }

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${JSON_JAR:?Set JSON_JAR to the org.json JVM implementation (e.g. json-20240303.jar)}"
 mkdir -p build/host-tests
-sources=(app/src/main/java/io/promptkeyboard/Core.java app/src/main/java/io/promptkeyboard/SnippetCatalog.java app/src/main/java/io/promptkeyboard/AiClient.java app/src/main/java/io/promptkeyboard/RequestFlow.java tests/PrototypeTests.java)
+sources=(app/src/main/java/io/promptkeyboard/Core.java app/src/main/java/io/promptkeyboard/Appearance.java app/src/main/java/io/promptkeyboard/SnippetCatalog.java app/src/main/java/io/promptkeyboard/AiClient.java app/src/main/java/io/promptkeyboard/RequestFlow.java tests/PrototypeTests.java)
 if [[ -n "${ECJ_JAR:-}" ]]; then
  java -jar "$ECJ_JAR" -11 -proc:none -classpath "$JSON_JAR" -d build/host-tests "${sources[@]}"
 else

@@ -149,6 +149,28 @@ public class PrototypeTests {
         try{cancelled.run(cfg,Core.QUICK[0],"synthetic");throw new AssertionError();}
         catch(IOException e){check(fake==last,"asynchronous cancellation marks before dispatch");}
     }
+    static double luminance(int color){
+        double[] rgb={(color>>16&255)/255.0,(color>>8&255)/255.0,(color&255)/255.0};
+        for(int i=0;i<rgb.length;i++)rgb[i]=rgb[i]<=0.04045?rgb[i]/12.92:Math.pow((rgb[i]+0.055)/1.055,2.4);
+        return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+    }
+    static double contrast(int a,int b){
+        double x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+    }
+    static void appearanceTests(){
+        check(Appearance.Mode.fromSaved(null)==Appearance.Mode.SYSTEM&&Appearance.Mode.fromSaved("unknown")==Appearance.Mode.SYSTEM,"missing or invalid appearance defaults to system");
+        for(Appearance.Mode mode:Appearance.Mode.values())for(boolean systemDark:new boolean[]{false,true}){
+            Appearance.Palette colors=Appearance.palette(Appearance.Mode.fromSaved(mode.name()),systemDark);
+            check(colors.dark==(mode==Appearance.Mode.DARK||mode==Appearance.Mode.SYSTEM&&systemDark),"appearance preference "+mode+" / system dark="+systemDark);
+        }
+        for(boolean dark:new boolean[]{false,true}){
+            Appearance.Palette p=Appearance.palette(Appearance.Mode.SYSTEM,dark);
+            for(int background:new int[]{p.bg,p.surface,p.success,p.selected}){
+                check(contrast(p.text,background)>=4.5&&contrast(p.muted,background)>=4.5,"readable text and labels, dark="+dark+" on "+Integer.toHexString(background));
+            }
+            check(contrast(p.onPrimary,p.primary)>=4.5&&contrast(p.onSelected,p.selected)>=4.5,"readable primary and selected actions, dark="+dark);
+        }
+    }
     public static void main(String[] args)throws Exception{
         Core.Draft whole=new Core.Draft("Ich warte für dich.",19,19);
         check(whole.source().equals("Ich warte für dich.")&&whole.replaceStart()==0&&whole.replaceEnd()==19,"whole draft range");
@@ -235,6 +257,7 @@ public class PrototypeTests {
         check(AiClient.safeError(new IOException("secret-url?api_key=SECRET")).equals("Could not reach the provider. Check the connection and settings."),"raw errors redacted");
         workflowTests(open);
         snippetTests();
+        appearanceTests();
         deadlineTests(open);
         System.out.println("TOTAL PASSED: "+passed);
     }

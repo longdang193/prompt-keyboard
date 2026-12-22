@@ -36,6 +36,8 @@ final class Store {
         c.init(Cipher.DECRYPT_MODE,storageKey(),new GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)));
         return new String(c.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),StandardCharsets.UTF_8);
     }
+    Appearance.Mode appearance(){return Appearance.Mode.fromSaved(p.getString("appearance","SYSTEM"));}
+    void saveAppearance(Appearance.Mode mode){p.edit().putString("appearance",mode.name()).apply();}
     Core.Provider active() {try{return Core.Provider.valueOf(p.getString("active","OPENAI"));}catch(Exception e){return Core.Provider.OPENAI;}}
     String endpoint(Core.Provider v){return p.getString(v.name()+".endpoint",v.endpoint);}
     String model(Core.Provider v){return v.modelForUse(p.getString(v.name()+".model",v.model));}
