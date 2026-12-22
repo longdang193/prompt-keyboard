@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 public final class PromptIme extends InputMethodService {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ThreadPoolExecutor worker=(ThreadPoolExecutor)Executors.newFixedThreadPool(2);
-    private Ui ui;private Store store;private LinearLayout root, panel;
+    private Ui ui;private Store store;private LinearLayout root, panel;private ScrollView keyboardScroll;
     private AiClient.Call call;private Future<?> future;private long generation=0, editorEpoch=0;
     private final Core.Versions versions=new Core.Versions();
     private Core.Draft original;private Core.Action currentAction;private String inputSource;private long originalEpoch;
@@ -22,17 +22,25 @@ public final class PromptIme extends InputMethodService {
     private Runnable requestDeadline;
     private long manualRetryAt;
     private boolean snippetsTab, searchOpen;private String query="",category="All";
-    @Override public void onCreate(){super.onCreate();ui=new Ui(this);store=new Store(this);}
+    @Override public void onCreate(){super.onCreate();store=new Store(this);ui=new Ui(this,store.appearance());}
     @Override public boolean onEvaluateFullscreenMode(){return false;}
     @Override public View onCreateInputView(){
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setBackgroundColor(Ui.BG);
+        refreshAppearance();
+        ScrollView scroll=new ScrollView(ui.c);keyboardScroll=scroll;scroll.setFillViewport(false);scroll.setBackgroundColor(ui.colors.bg);
         root=ui.column();root.setPadding(ui.dp(16),ui.dp(12),ui.dp(16),ui.dp(10));scroll.addView(root);
         // Keep the host draft visible, even on small displays.
         scroll.setLayoutParams(new ViewGroup.LayoutParams(-1,Math.min(ui.dp(500),(int)(getResources().getDisplayMetrics().heightPixels*.60))));
         home();return scroll;
     }
     @Override public void onStartInput(EditorInfo info,boolean restarting){super.onStartInput(info,restarting);editorEpoch++;invalidate();}
-    @Override public void onStartInputView(EditorInfo info,boolean restarting){super.onStartInputView(info,restarting);if(root!=null)home();}
+    @Override public void onStartInputView(EditorInfo info,boolean restarting){
+        super.onStartInputView(info,restarting);refreshAppearance();if(root!=null)home();
+    }
+    private void refreshAppearance(){
+        ui=new Ui(this,store.appearance());
+        if(keyboardScroll!=null)keyboardScroll.setBackgroundColor(ui.colors.bg);
+        if(getWindow()!=null)ui.styleBars(getWindow().getWindow(),false);
+    }
     @Override public void onFinishInputView(boolean finishingInput){editorEpoch++;invalidate();super.onFinishInputView(finishingInput);}
     @Override public void onFinishInput(){editorEpoch++;invalidate();super.onFinishInput();}
     @Override public void onDestroy(){invalidate();worker.shutdownNow();super.onDestroy();}
@@ -105,15 +113,15 @@ public final class PromptIme extends InputMethodService {
     }
     private void home(){
         if(root==null)return;base("Prompt Keyboard",true);
-        if(!allowed()){ui.add(panel,ui.card("Unavailable for this field","Prompt Keyboard does not read or insert into passwords, private, or non-text fields.",android.graphics.Color.WHITE,null));foot();return;}
+        if(!allowed()){ui.add(panel,ui.card("Unavailable for this field","Prompt Keyboard does not read or insert into passwords, private, or non-text fields.",ui.colors.surface,null));foot();return;}
         if(snippetsTab)snippets();else{
             ui.add(panel,ui.small("Quick actions · selected text or current draft"));ui.gap(panel,8);
-            ui.pair(panel,ui.card("Proofread","Grammar & spelling",android.graphics.Color.WHITE,()->start(Core.QUICK[0])),
-                ui.card("Rewrite","Clear, natural tone",android.graphics.Color.WHITE,()->start(Core.QUICK[1])));
-            ui.pair(panel,ui.card("Shorten","Keep the meaning",android.graphics.Color.WHITE,()->start(Core.QUICK[2])),
-                ui.card("Translate","Choose language",android.graphics.Color.WHITE,this::languages));
-            ui.pair(panel,ui.card("German learning","Explanations & feedback",android.graphics.Color.WHITE,this::german),
-                ui.card("Custom action","Use a saved instruction",android.graphics.Color.WHITE,this::custom));
+            ui.pair(panel,ui.card("Proofread","Grammar & spelling",ui.colors.surface,()->start(Core.QUICK[0])),
+                ui.card("Rewrite","Clear, natural tone",ui.colors.surface,()->start(Core.QUICK[1])));
+            ui.pair(panel,ui.card("Shorten","Keep the meaning",ui.colors.surface,()->start(Core.QUICK[2])),
+                ui.card("Translate","Choose language",ui.colors.surface,this::languages));
+            ui.pair(panel,ui.card("German learning","Explanations & feedback",ui.colors.surface,this::german),
+                ui.card("Custom action","Use a saved instruction",ui.colors.surface,this::custom));
         }foot();
     }
     private void options(String name,String[] labels,Consumer<Integer> pick){
@@ -123,14 +131,14 @@ public final class PromptIme extends InputMethodService {
     private void languages(){String[] names={"German","English","Vietnamese","French","Spanish"};options("Translate",names,i->start(Core.translate(names[i])));}
     private void german(){base("German learning",false);
         for(int i=0;i<Core.GERMAN.length;i+=2){Core.Action a=Core.GERMAN[i],b=Core.GERMAN[i+1];ui.pair(panel,
-            ui.card(a.title,a.feedback?"Learning feedback":"Natural rewrite",android.graphics.Color.WHITE,()->start(a)),
-            ui.card(b.title,b.feedback?"Learning feedback":"Natural rewrite",android.graphics.Color.WHITE,()->start(b)));}
+            ui.card(a.title,a.feedback?"Learning feedback":"Natural rewrite",ui.colors.surface,()->start(a)),
+            ui.card(b.title,b.feedback?"Learning feedback":"Natural rewrite",ui.colors.surface,()->start(b)));}
         ui.add(panel,ui.button("Back to actions",false,this::home));foot();
     }
     private void custom(){
         base("Custom action",false);boolean any=false;
         List<SnippetCatalog.Snippet> entries;try{entries=store.snippets();}catch(RuntimeException e){entries=Collections.emptyList();ui.add(panel,ui.small("Saved prompts could not be read."));}
-        for(SnippetCatalog.Snippet s:entries)if(s.action){any=true;ui.add(panel,ui.card(s.title,s.body,android.graphics.Color.WHITE,()->start(new Core.Action(s.title,s.body,false))));ui.gap(panel,8);}
+        for(SnippetCatalog.Snippet s:entries)if(s.action){any=true;ui.add(panel,ui.card(s.title,s.body,ui.colors.surface,()->start(new Core.Action(s.title,s.body,false))));ui.gap(panel,8);}
         if(!any)ui.add(panel,ui.small("Create an AI instruction in the snippet manager."));
         ui.add(panel,ui.button("Manage prompts",false,()->openApp("snippets")));ui.gap(panel,8);
         ui.add(panel,ui.button("Back to actions",false,this::home));foot();
@@ -172,7 +180,7 @@ public final class PromptIme extends InputMethodService {
         ui.add(panel,progress);
         ui.add(panel,ui.small("Using "+cfg.provider.label+". Your draft is unchanged."+
                 (regenerate?" Saved versions are kept.":"")));
-        ProgressBar spinner=new ProgressBar(this);panel.addView(spinner,new LinearLayout.LayoutParams(ui.dp(36),ui.dp(36)));ui.gap(panel,10);
+        ProgressBar spinner=ui.progress();panel.addView(spinner,new LinearLayout.LayoutParams(ui.dp(36),ui.dp(36)));ui.gap(panel,10);
         ui.add(panel,ui.button("Cancel",false,this::returnAfterRequest));foot();
         final long token=++generation;final AiClient.Call req=new AiClient.Call();call=req;
         requestDeadline=()->{
@@ -223,8 +231,8 @@ public final class PromptIme extends InputMethodService {
         String result=versions.selected();
         if(!sameEditor()||inputSource==null||result==null||currentAction==null)return;
         base(currentAction.title+" result",true);ui.add(panel,ui.small(currentAction.feedback?"Review learning feedback":"Review before replacing"));ui.gap(panel,8);
-        ui.add(panel,ui.preview("ORIGINAL",inputSource,android.graphics.Color.WHITE));ui.gap(panel,8);
-        ui.add(panel,ui.preview(currentAction.feedback?"FEEDBACK":"SUGGESTED",result,Ui.GREEN));ui.gap(panel,10);
+        ui.add(panel,ui.preview("ORIGINAL",inputSource,ui.colors.surface));ui.gap(panel,8);
+        ui.add(panel,ui.preview(currentAction.feedback?"FEEDBACK":"SUGGESTED",result,ui.colors.success));ui.gap(panel,10);
         LinearLayout navigation=ui.row();
         TextView prev=ui.button("Previous",false,()->{versions.previous();showResult();});
         TextView next=ui.button("Next",false,()->{versions.next();showResult();});
@@ -291,7 +299,7 @@ public final class PromptIme extends InputMethodService {
         ui.add(results,ui.button("Category: "+category,false,()->{String[] a=cats.toArray(new String[0]);options("Category",a,i->{category=a[i];home();});}));ui.gap(results,8);
         boolean any=false;String normalized=query.toLowerCase(Locale.ROOT);
         for(SnippetCatalog.Snippet s:entries)if(!s.action&&s.matchesNormalized(normalized)&&(category.equals("All")||(category.equals("Favorites")?s.favorite:category.equals(s.category)))){
-            any=true;ui.add(results,ui.card(s.title+(s.favorite?"  ★":""),s.body,android.graphics.Color.WHITE,()->insert(s)));ui.gap(results,6);}
+            any=true;ui.add(results,ui.card(s.title+(s.favorite?"  ★":""),s.body,ui.colors.surface,()->insert(s)));ui.gap(results,6);}
         if(!any)ui.add(results,ui.small("No matching snippets."));
     }
     private void insert(SnippetCatalog.Snippet s){
