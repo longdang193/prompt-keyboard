@@ -16,7 +16,7 @@ main{max-width:1120px;padding:22px 24px;min-height:100vh;margin:auto;display:gri
 </head>
 <body><main>
 <section class="review">
-<div class="eyebrow">Android concept · 0.2.3</div><h1>Prompt<br>Keyboard</h1>
+<div class="eyebrow">Android concept · 0.2.4</div><h1>Prompt<br>Keyboard</h1>
 <p class="lead">Your usual keyboard, plus the AI actions and reusable text you actually need.</p><span class="badge">Interactive prototype</span>
 <div class="scenario"><div class="label">Try a workflow</div>
 <button data-scenario="rewrite">01 · Proofread a message<span>Preview a correction before replacing it.</span></button>
@@ -59,7 +59,7 @@ const defaults=[
 {id:2,title:"Code review",category:"Work",body:"Review the code. Identify root causes, fix issues and test changes.",favorite:false,action:false},
 {id:3,title:"Professional tone",category:"Work",body:"Rewrite in a professional, concise tone. Keep the meaning.",favorite:false,action:true}];
 const providers={"OpenAI":{model:"gpt-4o-mini",endpoint:"https://api.openai.com/v1",saved:false},"Google Gemini":{model:"gemini-3.5-flash-lite",endpoint:"https://generativelanguage.googleapis.com/v1beta",saved:false},"OpenAI-compatible":{model:"",endpoint:"",saved:false}};
-const state={appearance:"System",view:"actions",active:"OpenAI",configured:true,snippets:structuredClone(defaults),category:"All",query:"",managerQuery:"",original:null,result:"",action:"",feedback:false,selection:null,returnView:"actions",provider:"OpenAI",nextId:4,timer:null,token:0,progress:"",progressNote:"",failure:null,actionView:"actions",versions:[],versionIndex:0,regenerating:false};
+const state={appearance:"System",updateChecked:false,view:"actions",active:"OpenAI",configured:true,snippets:structuredClone(defaults),category:"All",query:"",managerQuery:"",original:null,result:"",action:"",feedback:false,selection:null,returnView:"actions",provider:"OpenAI",nextId:4,timer:null,token:0,progress:"",progressNote:"",failure:null,actionView:"actions",versions:[],versionIndex:0,regenerating:false};
 providers.OpenAI.saved=true;
 const systemTheme=matchMedia("(prefers-color-scheme: dark)");
 function applyAppearance(){document.documentElement.dataset.theme=state.appearance==="Dark"||(state.appearance==="System"&&systemTheme.matches)?"dark":"light"}
@@ -80,9 +80,9 @@ let lastRange={start:0,end:0};
 function captureSelection(){lastRange={start:draft.selectionStart,end:draft.selectionEnd}}
 for(const e of ["select","keyup","pointerup","input"])draft.addEventListener(e,captureSelection);
 function navigate(view){if(state.view==="processing"&&view!=="processing"){clearTimeout(state.timer);state.timer=null;state.token++}state.view=view;render();screen.scrollTop=0}
-function status(){const map={actions:0,german:0,translate:0,custom:0,processing:1,failed:1,missing:1,result:2,keyboard:3,snippets:0,manager:0,edit:0,providers:0,config:0,appearance:0};const n=map[state.view]??0;$("#steps").innerHTML=["Choose an action","Wait for AI","Review the result","Return to normal keyboard"].map((x,i)=>'<div class="step '+(i===n?"now":i<n?"done":"")+'"><i>'+ (i<n?"✓":i+1)+'</i><span>'+x+'</span></div>').join("")}
+function status(){const map={actions:0,german:0,translate:0,custom:0,processing:1,failed:1,missing:1,result:2,keyboard:3,snippets:0,manager:0,edit:0,providers:0,config:0,appearance:0,updates:0};const n=map[state.view]??0;$("#steps").innerHTML=["Choose an action","Wait for AI","Review the result","Return to normal keyboard"].map((x,i)=>'<div class="step '+(i===n?"now":i<n?"done":"")+'"><i>'+ (i<n?"✓":i+1)+'</i><span>'+x+'</span></div>').join("")}
 function render(){
- const full=["manager","edit","providers","config","appearance"].includes(state.view);host.hidden=full;host.style.display=full?"none":"flex";screen.classList.toggle("full",full);
+ const full=["manager","edit","providers","config","appearance","updates"].includes(state.view);host.hidden=full;host.style.display=full?"none":"flex";screen.classList.toggle("full",full);
  let html="";
  switch(state.view){
  case "actions":html=top("Prompt Keyboard")+tabs("actions")+'<div class="sub">Quick actions · selected text or draft</div><div class="grid">'+
@@ -97,8 +97,9 @@ function render(){
  case "snippets":html=top("Prompt Keyboard")+tabs("snippets")+'<div class="sub">Saved snippets · no AI request</div><div class="searchrow"><input aria-label="Search snippets" id="search" class="field" placeholder="Search snippets" value="'+escapeHtml(state.query)+'">'+button("Manage","manager")+'</div><div class="chips">'+["All","Favorites",...new Set(state.snippets.filter(s=>!s.action).map(s=>s.category).filter(Boolean))].map(c=>button(c,"category:"+c,state.category===c?"active":"")).join("")+'</div><div id="snippet-list"></div>'+button("+ New snippet","new")+foot();break;
  case "manager":html=top("Snippets",false)+'<p class="sub">Save once, insert anywhere. Add snippets or AI instructions.</p><input class="field" aria-label="Search all snippets" id="manager-search" placeholder="Search all snippets" value="'+escapeHtml(state.managerQuery)+'">'+button("+ New snippet","new","primary")+'<div id="manager-list"></div>'+button("Back to keyboard","snippets");break;
  case "edit":{const s=state.editId?state.snippets.find(s=>s.id===state.editId):null;html=top(s?"Edit snippet":"New snippet",false)+'<p class="sub">This demo keeps snippets in memory.</p>'+field("Title","title",s?.title,"Code review")+field("Category","category",s?.category,"Work")+'<label class="field"><span>Text or AI instruction</span><textarea id="body" placeholder="Enter your snippet">'+escapeHtml(s?.body)+'</textarea></label><label class="check"><input id="favorite" type="checkbox" '+(s?.favorite?"checked":"")+'> Favorite</label><label class="check"><input id="isaction" type="checkbox" '+(s?.action?"checked":"")+'> Use as custom AI action</label>'+two(button("Cancel","manager"),button("Save snippet","save-snippet","primary"))+(s?button("Delete snippet","delete:"+s.id,"danger"):"");break}
- case "providers":html=top("AI providers",false)+'<p class="sub">Select the provider for AI actions.</p><div class="label">Active provider</div>'+Object.entries(providers).map(([name,p])=>card(name+(state.active===name?" · selected":""),name==="OpenAI-compatible"?"Use an HTTPS compatible endpoint (e.g. 9Router).":p.saved?"Sample key configured": "Use your own API key.","provider:"+name)).join("") +button("Appearance · "+state.appearance,"appearance")+button("Back to keyboard",state.returnView);break;
+ case "providers":html=top("AI providers",false)+'<p class="sub">Select the provider for AI actions.</p><div class="label">Active provider</div>'+Object.entries(providers).map(([name,p])=>card(name+(state.active===name?" · selected":""),name==="OpenAI-compatible"?"Use an HTTPS compatible endpoint (e.g. 9Router).":p.saved?"Sample key configured": "Use your own API key.","provider:"+name)).join("") +two(button("Appearance · "+state.appearance,"appearance"),button("App updates","updates"))+button("Back to keyboard",state.returnView);break;
  case "appearance":html=top("Appearance",false)+'<p class="sub">Applies to Prompt Keyboard and its companion app.</p>'+["System","Light","Dark"].map(mode=>button(mode+(mode===state.appearance?" · selected":""),"theme:"+mode,mode===state.appearance?"active":"")).join("")+button("Back","providers");break;
+ case "updates":html=top("App updates",false)+'<p class="sub">Offline demonstration of the release checker.</p>'+box("Installed version","0.2.3")+(state.updateChecked?box("Update available","Version 0.2.4 · simulated release",true)+button("Download APK","demo-download","primary")+'<div class="note">In the Android app this opens the GitHub APK in your browser. Android confirms installation.</div>':'<div class="note">Checks only on request. No keys, snippets or drafts are sent.</div>')+button("Check for updates","demo-check-update","primary")+button("View all releases","demo-release-notes")+button("Back","providers");break;
  case "config":{const p=providers[state.provider];html=top("Settings",false)+'<p class="sub">Simple configuration. No account needed.</p><div class="label">AI provider</div>'+card(state.provider,"Provider (tap to change)","providers")+field("Endpoint","endpoint",p.endpoint,"https://api.example.com/v1")+field("Model","model",p.model,"Your chosen model")+field("API key (dummy only)","api-key","",p.saved?"Sample key saved · enter to replace":"Enter any dummy value","password")+two(button("Test connection","test","primary"),button("Save provider","save-provider","primary"))+'<div class="note" id="connection">No real keys are needed. All requests are simulated.</div><div class="label">Behavior</div>'+box("Review before replace","Enabled · confirm every replacement")+box("German learning","Copy feedback only by default.")+button("Back to keyboard",state.returnView);break}
  case "keyboard":html=top("Regular keyboard",false)+'<p class="sub">Sample typing keyboard · draft stays in the host app</p><div class="keyboard">'+["qwertyuiop","asdfghjkl","zxcvbnm"].map(row=>'<div class="keyrow">'+[...row].map(c=>button(c,"char:"+c)).join("")+"</div>").join("")+'<div class="keyrow">'+button("⌫","backspace")+'<button class="space" data-action="char: ">Space</button>'+button(".","char:.")+'</div></div>'+button("Open Prompt Keyboard","actions","primary");break;
  }
@@ -230,6 +231,10 @@ function handle(a){
  if(a.startsWith("delete:")){if(confirm("Delete this demo snippet?")){state.snippets=state.snippets.filter(x=>x.id!==+a.slice(7));navigate("manager")}return}
  if(a.startsWith("char:")){insertText(a.slice(5));return}
  switch(a){
+ case "demo-check-update":state.updateChecked=true;render();break;
+ case "demo-download":toast("Simulated download · no network request");break;
+ case "demo-release-notes":toast("Simulated GitHub release page");break;
+
  case "settings":state.returnView=state.view==="snippets"?"snippets":state.regenerating?"result":"actions";navigate("providers");break;
  case "new":state.editId=null;navigate("edit");break;
  case "cancel-request":{
