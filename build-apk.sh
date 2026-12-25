@@ -17,7 +17,7 @@ with zipfile.ZipFile(sys.argv[1]) as src,zipfile.ZipFile(sys.argv[2],'w',zipfile
             out.writestr(i,src.read(i))
 PY
 "$B/aapt2" compile --dir app/src/main/res -o build/res.zip
-"$B/aapt2" link -I "$P" --manifest app/src/main/AndroidManifest.xml --min-sdk-version 30 --target-sdk-version 35 --version-code 7 --version-name 0.2.5 -o build/resources.apk build/res.zip
+"$B/aapt2" link -I "$P" --manifest app/src/main/AndroidManifest.xml --min-sdk-version 30 --target-sdk-version 35 --version-code 8 --version-name 0.2.6 -o build/resources.apk build/res.zip
 java -jar "$ECJ_JAR" -11 -proc:none -classpath build/android-framework-only.jar -d build/classes $(find app/src/main/java -name '*.java')
 "$B/d8" --lib "$P" --min-api 30 --output build/dex $(find build/classes -name '*.class')
 cp build/resources.apk build/unsigned.apk
@@ -26,5 +26,5 @@ cp build/resources.apk build/unsigned.apk
 if [[ ! -f build/prototype-debug.jks ]]; then
  keytool -genkeypair -keystore build/prototype-debug.jks -storepass android -keypass android -alias prototype -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Prompt Keyboard Prototype'
 fi
-"$B/apksigner" sign --ks build/prototype-debug.jks --ks-pass pass:android --key-pass pass:android --out build/PromptKeyboard-0.2.5.apk build/aligned.apk
-"$B/apksigner" verify --verbose build/PromptKeyboard-0.2.5.apk
+"$B/apksigner" sign --ks build/prototype-debug.jks --ks-pass pass:android --key-pass pass:android --out build/PromptKeyboard-0.2.6.apk build/aligned.apk
+"$B/apksigner" verify --verbose build/PromptKeyboard-0.2.6.apk
