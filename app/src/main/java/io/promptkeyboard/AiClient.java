@@ -48,7 +48,7 @@ final class AiClient {
             Object content=first.getJSONObject("message").opt("content");
             result=content instanceof String?(String)content:"";
         }
-        result=result.trim();if(result.isEmpty()||result.length()>32000)throw new IOException("Empty or oversized answer.");
+        result=result.trim();if(result.isEmpty()||result.length()>Core.MAX_RESULT_TEXT)throw new IOException("Empty or oversized answer.");
         return result;
     }
     static final class Failure extends IOException {

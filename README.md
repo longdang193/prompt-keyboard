@@ -22,7 +22,7 @@ A native companion keyboard for Android 11 (API 30) and newer. It inserts local 
 - Only explicit AI actions send draft text to the provider you configure. Snippets are local and the app never presses Send. No account, analytics, accessibility service, or clipboard history is used.
 - Network/timeouts, HTTP 429 and server errors can retry up to twice with backoff. The provider's `Retry-After` delay is honored within the 45-second action budget; the retry is not sent early if the delay exceeds that budget. An unusable response can receive one correction attempt. Other 4xx responses, TLS errors, and explicit blocks are not retried. Retries and regeneration can consume provider quota, and a timed-out request may have been processed before the retry.
 - HTTPS only, no automatic redirects, and no raw provider errors shown. The keyboard cancels outstanding requests and forgets draft/results on editor changes. Original drafts and results are held in memory during the session, not persisted.
-- Password, non-text and no-personalized-learning fields are not read or modified. Replace requires the current input connection and editor session to still match, then checks the complete text and selection before and after selecting the original replacement range. Changed or unverifiable drafts are not overwritten.
+- Password, non-text and no-personalized-learning fields are not read or modified. Replace requires the current input connection and editor session to still match, then checks the complete text and selection before and after selecting the original replacement range. Editors may acknowledge a selection before displaying it; Prompt Keyboard briefly waits for verified selection state without issuing repeated edits. A replacement is only reported as successful after the complete expected draft is read back. If a change or an unverified write is detected, the review switches to Copy-only rather than trying another write. Changed or unverifiable drafts are not overwritten.
 - Test data and examples are synthetic. Do not commit provider keys, custom snippets, local build config, signing keys, or APKs.
 
 ## Reproducible build and verification
@@ -43,7 +43,7 @@ The JVM tests also run without Android or real providers. Download **org.json:js
 JSON_JAR=/path/to/json-20240303.jar bash tests/run-host-tests.sh
 ```
 
-On a JRE-only machine, pass `ECJ_JAR` to the test command too. Host tests use mocked HTTPS and verify editor-snapshot decisions, request formatting, response validation, cancellation, retry policy, shared request deadlines, version selection and immutable snippet caching. They do not prove compatibility with a specific editor, Android runtime, or a live provider.
+On a JRE-only machine, pass `ECJ_JAR` to the test command too. Host tests use mocked HTTPS and verify editor-snapshot decisions, request formatting, response validation, cancellation, retry policy, shared request deadlines, version selection, asynchronous selection and commit settlement (including refusals, editor changes, cancellations, and no-op acknowledgements), and immutable snippet caching. They do not prove compatibility with a specific editor, Android runtime, or a live provider.
 
 ### Device smoke checklist
 

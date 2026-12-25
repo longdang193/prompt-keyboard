@@ -6,22 +6,30 @@ import java.util.Objects;
 /** Pure decision logic, independent from the Android editor and transport. */
 final class Core {
     static final int MAX_TEXT = 12000;
+    static final int MAX_RESULT_TEXT = 32000;
     static final class Draft {
         final String text;
         final int start, end;
         Draft(String text, int start, int end) {
-            if (text == null || text.length() > MAX_TEXT || start < 0 || end < start || end > text.length())
+            this(text,start,end,MAX_TEXT);
+        }
+        private Draft(String text,int start,int end,int maxText) {
+            if (text == null || text.length() > maxText || start < 0 || end < start || end > text.length())
                 throw new IllegalArgumentException("Invalid editor snapshot");
             this.text=text; this.start=start; this.end=end;
         }
         static Draft fromExtracted(CharSequence text, int startOffset, int partialStartOffset,
                                    int partialEndOffset, int selectionStart, int selectionEnd) {
+            return fromExtracted(text,startOffset,partialStartOffset,partialEndOffset,selectionStart,selectionEnd,MAX_TEXT);
+        }
+        static Draft fromExtracted(CharSequence text, int startOffset, int partialStartOffset,
+                                   int partialEndOffset, int selectionStart, int selectionEnd,int maxText) {
             // Android defines -1 in partialStartOffset as full text. partialEndOffset
             // only describes the end of a partial change; Chromium sets it to text.length()
             // on full extracts. Keep rejecting partial updates and nonzero absolute offsets.
-            if(text==null||startOffset!=0||partialStartOffset!=-1)return null;
+            if(text==null||startOffset!=0||partialStartOffset!=-1||maxText<0||maxText>MAX_TEXT+MAX_RESULT_TEXT)return null;
             try {
-                return new Draft(text.toString(),Math.min(selectionStart,selectionEnd),Math.max(selectionStart,selectionEnd));
+                return new Draft(text.toString(),Math.min(selectionStart,selectionEnd),Math.max(selectionStart,selectionEnd),maxText);
             }catch(IllegalArgumentException ex){return null;}
         }
         boolean corroboratedBy(CharSequence before,CharSequence after,CharSequence selected){

@@ -20,6 +20,7 @@ public final class PromptIme extends InputMethodService {
     private Core.Draft original;private Core.Action currentAction;private String inputSource;private long originalEpoch;
     private InputConnection originalConnection;
     private Runnable requestDeadline;
+    private ReplaceFlow replacement;private boolean replaceBlocked;
     private long manualRetryAt;
     private boolean snippetsTab, searchOpen;private String query="",category="All";
     @Override public void onCreate(){super.onCreate();store=new Store(this);ui=new Ui(this,store.appearance());}
@@ -54,6 +55,7 @@ public final class PromptIme extends InputMethodService {
     }
     private void invalidate(){
         stopRequest();
+        if(replacement!=null){replacement.cancel();replacement=null;}replaceBlocked=false;
         original=null;inputSource=null;currentAction=null;originalConnection=null;
         versions.clear();manualRetryAt=0;
     }
@@ -67,18 +69,19 @@ public final class PromptIme extends InputMethodService {
         return var!=InputType.TYPE_TEXT_VARIATION_PASSWORD&&var!=InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             &&var!=InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD&&(i.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)==0;
     }
-    private Core.Draft snapshot(){
+    private Core.Draft snapshot(){return snapshot(Core.MAX_TEXT);}
+    private Core.Draft snapshot(int maxText){
         if(!allowed())return null;
         InputConnection c=getCurrentInputConnection();if(c==null)return null;
         try{
-            ExtractedTextRequest req=new ExtractedTextRequest();req.hintMaxChars=Core.MAX_TEXT+1;req.hintMaxLines=1000;
+            ExtractedTextRequest req=new ExtractedTextRequest();req.hintMaxChars=maxText+1;req.hintMaxLines=1000;
             ExtractedText e=c.getExtractedText(req,0);
             if(e==null)return null;
             Core.Draft d=Core.Draft.fromExtracted(e.text,e.startOffset,e.partialStartOffset,e.partialEndOffset,
-                e.selectionStart,e.selectionEnd);
+                e.selectionStart,e.selectionEnd,maxText);
             if(d==null)return null;
             // Reject incomplete/contradictory extracts instead of accidentally overwriting a larger draft.
-            CharSequence before=c.getTextBeforeCursor(Core.MAX_TEXT+1,0), after=c.getTextAfterCursor(Core.MAX_TEXT+1,0);
+            CharSequence before=c.getTextBeforeCursor(maxText+1,0), after=c.getTextAfterCursor(maxText+1,0);
             CharSequence selection=c.getSelectedText(0);
             return d.corroboratedBy(before,after,selection)?d:null;
         }catch(RuntimeException ex){return null;}
@@ -160,7 +163,7 @@ public final class PromptIme extends InputMethodService {
         else{invalidate();home();}
     }
     private void launchRequest(boolean regenerate){
-        if(call!=null||inputSource==null||currentAction==null)return;
+        if(call!=null||replacement!=null||inputSource==null||currentAction==null)return;
         if(!sameEditor()){invalidate();home();return;}
         if(regenerate&&(!versions.hasResult()||!versions.canAdd()))return;
         long remaining=manualRetryAt-SystemClock.elapsedRealtime();
@@ -232,20 +235,21 @@ public final class PromptIme extends InputMethodService {
         ui.add(panel,ui.preview("ORIGINAL",inputSource,ui.colors.surface));ui.gap(panel,8);
         ui.add(panel,ui.preview(currentAction.feedback?"FEEDBACK":"SUGGESTED",result,ui.colors.success));ui.gap(panel,10);
         LinearLayout navigation=ui.row();
-        TextView prev=ui.button("Previous",false,()->{versions.previous();showResult();});
-        TextView next=ui.button("Next",false,()->{versions.next();showResult();});
-        prev.setEnabled(versions.hasPrevious());next.setEnabled(versions.hasNext());
-        prev.setAlpha(versions.hasPrevious()?1f:.5f);next.setAlpha(versions.hasNext()?1f:.5f);
+        TextView prev=ui.button("Previous",false,()->{if(replacement==null){versions.previous();showResult();}});
+        TextView next=ui.button("Next",false,()->{if(replacement==null){versions.next();showResult();}});
+        prev.setEnabled(replacement==null&&versions.hasPrevious());next.setEnabled(replacement==null&&versions.hasNext());
+        prev.setAlpha(prev.isEnabled()?1f:.5f);next.setAlpha(next.isEnabled()?1f:.5f);
         ui.weight(navigation,prev);ui.gap(navigation,8);
         TextView position=ui.small(versions.position()+" of "+versions.size());
         position.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         navigation.addView(position);ui.gap(navigation,8);ui.weight(navigation,next);ui.add(panel,navigation);
-        TextView again=ui.button("Regenerate",false,()->launchRequest(true));again.setEnabled(versions.canAdd());
-        again.setAlpha(versions.canAdd()?1f:.5f);ui.gap(panel,8);ui.add(panel,again);ui.gap(panel,8);
+        TextView again=ui.button("Regenerate",false,()->launchRequest(true));again.setEnabled(replacement==null&&versions.canAdd());
+        again.setAlpha(again.isEnabled()?1f:.5f);ui.gap(panel,8);ui.add(panel,again);ui.gap(panel,8);
         if(!versions.canAdd())ui.add(panel,ui.small("This review holds up to "+Core.Versions.LIMIT+" versions."));
         LinearLayout r=ui.row();ui.weight(r,ui.button("Cancel",false,()->{invalidate();home();}));ui.gap(r,8);ui.weight(r,ui.button(currentAction.feedback?"Copy feedback":"Copy",false,this::copyResult));
-        if(!currentAction.feedback&&original!=null){ui.gap(r,8);ui.weight(r,ui.button("Replace",true,this::replace));}
-        ui.add(panel,r);ui.gap(panel,8);ui.add(panel,ui.small(currentAction.feedback?"Feedback is copied, never inserted automatically.":original==null?"This editor did not provide a complete snapshot. Copy the result instead.":"Replace only if the original draft and selection still match."));foot();
+        if(!currentAction.feedback&&original!=null&&!replaceBlocked){ui.gap(r,8);
+            TextView replace=ui.button(replacement==null?"Replace":"Replacing…",true,this::replace);replace.setEnabled(replacement==null);ui.weight(r,replace);}
+        ui.add(panel,r);ui.gap(panel,8);ui.add(panel,ui.small(currentAction.feedback?"Feedback is copied, never inserted automatically.":original==null?"This editor did not provide a complete snapshot. Copy the result instead.":replaceBlocked?"Replacement could not be verified. Check the draft or use Copy.":replacement!=null?"Waiting for the editor to confirm the replacement.":"Replace only if the original draft and selection still match."));foot();
     }
     private void copyResult(){
         String result=versions.selected();if(result==null||call!=null||!sameEditor())return;
@@ -253,24 +257,29 @@ public final class PromptIme extends InputMethodService {
     }
     private void replace(){
         String result=versions.selected();
-        if(call!=null||result==null||original==null||currentAction==null||currentAction.feedback||!sameEditor())return;
-        InputConnection c=getCurrentInputConnection();Core.Draft expected=original;Core.Draft now=snapshot();
-        if(!sameEditor()||!expected.matches(now)){toast("Draft changed or cannot be verified. Use Copy instead.");return;}
-        boolean replaced=false;
-        try{
-            c.beginBatchEdit();
-            try{
-                if(sameEditor()&&c.setSelection(expected.replaceStart(),expected.replaceEnd())){
-                    CharSequence selected=c.getSelectedText(0);
-                    Core.Draft reselected=snapshot();
-                    if(sameEditor()&&selected!=null&&selected.toString().equals(expected.source())&&reselected!=null
-                        &&reselected.text.equals(expected.text)&&reselected.start==expected.replaceStart()&&reselected.end==expected.replaceEnd())replaced=c.commitText(result,1);
-                    else if(sameEditor()&&reselected!=null&&reselected.text.equals(expected.text)
-                        &&reselected.start==expected.replaceStart()&&reselected.end==expected.replaceEnd())c.setSelection(expected.start,expected.end);
-                }
-            }finally{c.endBatchEdit();}
-        }catch(RuntimeException refused){/* The editor disconnected or refused a write. */}
-        if(replaced){toast("Draft replaced · not sent");backKeyboard();}else toast("Could not verify or replace the draft. Use Copy instead.");
+        if(replacement!=null||replaceBlocked||call!=null||result==null||original==null||currentAction==null||currentAction.feedback||!sameEditor())return;
+        InputConnection c=getCurrentInputConnection();Core.Draft expected=original;
+        ReplaceFlow.Editor editor=new ReplaceFlow.Editor(){
+            public boolean current(){return sameEditor()&&c==getCurrentInputConnection();}
+            public Core.Draft snapshot(int maxText){return PromptIme.this.snapshot(maxText);}
+            public boolean select(int start,int end){return c.setSelection(start,end);}
+            public boolean commit(String text){return c.commitText(text,1);}
+        };
+        ReplaceFlow.Scheduler scheduler=new ReplaceFlow.Scheduler(){
+            public long now(){return SystemClock.elapsedRealtime();}
+            public void later(Runnable check,long delayMillis){main.postDelayed(check,delayMillis);}
+        };
+        replacement=new ReplaceFlow(editor,scheduler,expected,result,outcome->{
+            replacement=null;
+            if(!sameEditor())return;
+            if(outcome==ReplaceFlow.Outcome.REPLACED){toast("Draft replaced · not sent");home();backKeyboard();return;}
+            // A requested selection or a commit may already have reached the host.
+            // Require a new action rather than issuing another write for this review.
+            replaceBlocked=true;showResult();
+            toast(outcome==ReplaceFlow.Outcome.CHANGED?"Draft changed or cannot be verified. Use Copy instead."
+                :"Could not verify or replace the draft. Check it or use Copy instead.");
+        });
+        showResult();replacement.start();
     }
     private void snippets(){
         ui.add(panel,ui.small("Saved snippets · inserted locally, no AI request"));ui.gap(panel,8);
