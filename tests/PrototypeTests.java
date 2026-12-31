@@ -260,6 +260,55 @@ public class PrototypeTests {
         catch(ReleaseUpdate.Failure e){check(fake==previous,"expired update check sends no request");}
         nextResponse=null;nextStatus=200;
     }
+    static void deepseekTests(Core.Config open,Core.Config gem,Core.Config custom,String source)throws Exception{
+        Core.Provider provider=Core.Provider.DEEPSEEK;
+        check(provider.model.equals("deepseek-flash")&&provider.endpoint.equals("https://api.deepseek.com"),"DeepSeek direct defaults");
+        check(Core.Reasoning.fromSaved(null)==Core.Reasoning.NONE&&Core.Reasoning.fromSaved("unknown")==Core.Reasoning.NONE,
+            "missing or unknown saved reasoning defaults to none");
+        check(new Core.Config(provider,provider.endpoint,provider.model,"fake-deep").reasoning==Core.Reasoning.NONE,
+            "new configuration defaults to none");
+        reject(()->new Core.Config(provider,"https://router.example/v1",provider.model,"fake-deep"),"DeepSeek key never sent to editable endpoint");
+        for(Core.Reasoning effort:Core.Reasoning.values()){
+            check(Core.Reasoning.fromSaved(effort.effort)==effort,"reasoning preference round trip "+effort);
+            for(String model:new String[]{"deepseek-flash","deepseek-v4-pro"}){
+                Core.Config cfg=new Core.Config(provider,provider.endpoint,model,"fake-deep",effort);
+                nextResponse="{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"reasoning_content\":\"private thought\",\"content\":\"Final answer\"}}]}";
+                for(Core.Action action:new Core.Action[]{Core.QUICK[0],Core.GERMAN[1],Core.translate("English"),
+                    new Core.Action("Custom action","Rewrite this",false),Core.alternate(Core.QUICK[0],2),
+                    new Core.Action("Connection test","Reply with OK only.",false)}){
+                    check(new AiClient.Call().run(cfg,action,source).equals("Final answer"),
+                        "DeepSeek final content "+model+" "+effort+" "+action.title);
+                    JSONObject body=new JSONObject(fake.body.toString("UTF-8"));
+                    check(fake.getURL().toString().equals("https://api.deepseek.com/chat/completions")
+                        &&fake.getRequestProperty("Authorization").equals("Bearer fake-deep")
+                        &&fake.getRequestProperty("x-goog-api-key")==null&&fake.disconnected
+                        &&body.getString("model").equals(model)&&body.getString("reasoning_effort").equals(effort.effort)
+                        &&body.getJSONArray("messages").getJSONObject(1).getString("content").equals(source)
+                        &&!body.toString().contains("fake-deep"),"DeepSeek request contract "+model+" "+effort+" "+action.title);
+                }
+            }
+        }
+        nextResponse=null;
+        Core.Config cfg=new Core.Config(provider,provider.endpoint,provider.model,"fake-deep",Core.Reasoning.LOW);
+        VirtualTime t=new VirtualTime();
+        int[] calls={0};
+        String recovered=RequestFlow.run(Core.QUICK[0],(action,budget)->{
+            calls[0]++;
+            nextStatus=calls[0]==1?503:200;
+            nextResponse=calls[0]==2?"invalid-json":null;
+            try{return new AiClient.Call().run(cfg,action,source,budget);}
+            finally{check(new JSONObject(fake.body.toString("UTF-8")).getString("reasoning_effort").equals("low"),
+                "DeepSeek reasoning preserved on attempt "+calls[0]);}
+        },x->{},t::sleep,t::nanos);
+        check(calls[0]==3&&recovered.equals("Corrected draft"),"DeepSeek retry and corrective request complete");
+        for(Core.Config existing:new Core.Config[]{open,gem,custom}){
+            Core.Config unchanged=new Core.Config(existing.provider,existing.endpoint,existing.model,existing.key,Core.Reasoning.MAX);
+            check(!AiClient.payload(unchanged,Core.QUICK[0],source).has("reasoning_effort")
+                &&unchanged.reasoning==Core.Reasoning.NONE,"non-DeepSeek request unchanged "+existing.provider);
+        }
+        badResponse(provider,"{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"partial\"}}]}",
+            "incomplete DeepSeek output blocked");
+    }
     public static void main(String[] args)throws Exception{
         Core.Draft whole=new Core.Draft("Ich warte für dich.",19,19);
         check(whole.source().equals("Ich warte für dich.")&&whole.replaceStart()==0&&whole.replaceEnd()==19,"whole draft range");
@@ -317,6 +366,7 @@ public class PrototypeTests {
         check(!fake.getInstanceFollowRedirects()&&fake.getConnectTimeout()==15000&&fake.getReadTimeout()==30000,"redirects disabled and timeouts bounded");
         check(fake.getRequestProperty("Authorization").equals("Bearer fake-key")&&fake.disconnected,"OpenAI auth header and disconnect");
         check(!fake.body.toString("UTF-8").contains("fake-key"),"no credentials in request body");
+        deepseekTests(open,gem,custom,source);
         nextResponse="{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"text\":\"OK\"}]}}]}";
         check(new AiClient.Call().run(gem,Core.GERMAN[1],source).equals("OK"),"Gemini complete mock HTTP lifecycle");
         check(fake.getRequestProperty("x-goog-api-key").equals("fake-gem")&&fake.getRequestProperty("Authorization")==null&&fake.disconnected,"Gemini distinct auth header");

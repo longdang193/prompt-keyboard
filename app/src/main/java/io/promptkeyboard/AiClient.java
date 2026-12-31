@@ -26,7 +26,9 @@ final class AiClient {
         if(c.provider==Core.Provider.GEMINI)return new JSONObject()
             .put("systemInstruction",new JSONObject().put("parts",new JSONArray().put(part(Core.system(action)))))
             .put("contents",new JSONArray().put(new JSONObject().put("role","user").put("parts",new JSONArray().put(part(source)))));
-        return new JSONObject().put("model",c.model).put("messages",new JSONArray().put(message("system",Core.system(action))).put(message("user",source)));
+        JSONObject request=new JSONObject().put("model",c.model).put("messages",new JSONArray().put(message("system",Core.system(action))).put(message("user",source)));
+        if(c.provider==Core.Provider.DEEPSEEK)request.put("reasoning_effort",c.reasoning.effort);
+        return request;
     }
     static String parse(Core.Provider p,String response)throws JSONException,IOException{
         JSONObject root=new JSONObject(response);String result;

@@ -66,6 +66,7 @@ final class Core {
     enum Provider {
         OPENAI("OpenAI","https://api.openai.com/v1","gpt-4o-mini"),
         GEMINI("Google Gemini","https://generativelanguage.googleapis.com/v1beta","gemini-3.5-flash-lite"),
+        DEEPSEEK("DeepSeek","https://api.deepseek.com","deepseek-flash"),
         COMPATIBLE("OpenAI-compatible","","");
         final String label, endpoint, model;
         Provider(String l,String e,String m){label=l;endpoint=e;model=m;}
@@ -77,10 +78,22 @@ final class Core {
             return value;
         }
     }
+    enum Reasoning {
+        NONE("None (fastest)","none"), LOW("Low","low"), HIGH("High","high"), MAX("Max","max");
+        final String label, effort;
+        Reasoning(String label,String effort){this.label=label;this.effort=effort;}
+        static Reasoning fromSaved(String saved){
+            for(Reasoning value:values())if(value.effort.equals(saved))return value;
+            return NONE;
+        }
+    }
     static final class Config {
         final Provider provider; final String endpoint, model, key;
-        Config(Provider p,String endpoint,String model,String key) {
+        final Reasoning reasoning;
+        Config(Provider p,String endpoint,String model,String key) {this(p,endpoint,model,key,Reasoning.NONE);}
+        Config(Provider p,String endpoint,String model,String key,Reasoning reasoning) {
             provider=Objects.requireNonNull(p); this.endpoint=endpoint.trim().replaceAll("/+$","");
+            this.reasoning=p==Provider.DEEPSEEK?Objects.requireNonNull(reasoning):Reasoning.NONE;
             this.model=p.modelForUse(model); this.key=key.trim();
             URI uri=URI.create(this.endpoint);
             if(!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost()==null || uri.getUserInfo()!=null

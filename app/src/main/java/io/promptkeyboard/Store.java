@@ -41,11 +41,15 @@ final class Store {
     Core.Provider active() {try{return Core.Provider.valueOf(p.getString("active","OPENAI"));}catch(Exception e){return Core.Provider.OPENAI;}}
     String endpoint(Core.Provider v){return p.getString(v.name()+".endpoint",v.endpoint);}
     String model(Core.Provider v){return v.modelForUse(p.getString(v.name()+".model",v.model));}
-    Core.Config config() throws Exception {Core.Provider v=active();return new Core.Config(v,endpoint(v),model(v),key(v));}
+    Core.Reasoning reasoning(Core.Provider v){return v==Core.Provider.DEEPSEEK
+        ?Core.Reasoning.fromSaved(p.getString(v.name()+".reasoning",null)):Core.Reasoning.NONE;}
+    Core.Config config() throws Exception {Core.Provider v=active();return new Core.Config(v,endpoint(v),model(v),key(v),reasoning(v));}
     void save(Core.Config c)throws Exception {
         String prefix=c.provider.name()+".";
-        if(!p.edit().putString(prefix+"secret",encrypt(c.key)).putString(prefix+"endpoint",c.endpoint)
-            .putString(prefix+"model",c.model).putString("active",c.provider.name()).commit())throw new Exception("Could not save");
+        SharedPreferences.Editor update=p.edit().putString(prefix+"secret",encrypt(c.key)).putString(prefix+"endpoint",c.endpoint)
+            .putString(prefix+"model",c.model).putString("active",c.provider.name());
+        if(c.provider==Core.Provider.DEEPSEEK)update.putString(prefix+"reasoning",c.reasoning.effort);
+        if(!update.commit())throw new Exception("Could not save");
     }
     void clearKey(Core.Provider v){p.edit().remove(v.name()+".secret").apply();}
     private final SnippetCatalog catalog=new SnippetCatalog();

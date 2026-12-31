@@ -73,7 +73,7 @@ public final class MainActivity extends Activity {
         base("AI providers","Select the provider for AI actions.");
         ui.add(body,ui.small("ACTIVE PROVIDER · "+store.active().label));ui.gap(body,8);
         for(Core.Provider v:Core.Provider.values()){
-            String desc=v==Core.Provider.OPENAI?"Use your own OpenAI API key.":v==Core.Provider.GEMINI?"Use your own Google Gemini API key.":"Use an HTTPS OpenAI-compatible endpoint, e.g. 9Router.";
+            String desc=v==Core.Provider.OPENAI?"Use your own OpenAI API key.":v==Core.Provider.GEMINI?"Use your own Google Gemini API key.":v==Core.Provider.DEEPSEEK?"Use your own DeepSeek API key, with adjustable reasoning effort.":"Use an HTTPS OpenAI-compatible endpoint, e.g. 9Router.";
             ui.add(body,ui.card(v.label,desc,ui.colors.surface,()->configure(v)));ui.gap(body,10);
         }
         ui.pair(body,ui.button("Appearance · "+store.appearance().label,false,()->appearance(this::providers)),
@@ -150,12 +150,28 @@ public final class MainActivity extends Activity {
         if(provider==Core.Provider.GEMINI){
             ui.add(body,ui.small("Recommended: "+provider.model+". The former Gemini 2.5 Flash default is migrated automatically."));ui.gap(body,8);
         }
+        final Core.Reasoning[] reasoning={store.reasoning(provider)};
+        if(provider==Core.Provider.DEEPSEEK){
+            ui.add(body,ui.small("Current models: deepseek-flash, deepseek-v4-pro."));ui.gap(body,8);
+            ui.pair(body,ui.button("Flash",false,()->model.setText(provider.model)),
+                ui.button("V4 Pro",false,()->model.setText("deepseek-v4-pro")));
+            ui.add(body,ui.small("Thinking / reasoning effort"));ui.gap(body,4);
+            Core.Reasoning[] choices=Core.Reasoning.values();
+            String[] labels=Arrays.stream(choices).map(value->value.label).toArray(String[]::new);
+            TextView select=ui.button(reasoning[0].label,false,()->{});
+            select.setOnClickListener(v->new AlertDialog.Builder(ui.c).setTitle("Thinking / reasoning effort")
+                .setSingleChoiceItems(labels,reasoning[0].ordinal(),(dialog,index)->{
+                    reasoning[0]=choices[index];select.setText(reasoning[0].label);dialog.dismiss();
+                }).setNegativeButton("Cancel",null).show());
+            ui.add(body,select);ui.gap(body,8);
+            ui.add(body,ui.small("Higher thinking can take longer and may use more quota."));ui.gap(body,12);
+        }
         boolean saved=store.p.contains(provider.name()+".secret");
         EditText key=ui.field(saved?"Saved key • enter to replace":"Enter API key","",true,false);ui.labeled(body,"API key",key);
         TextView status=ui.small("");ui.add(body,status);
         java.util.function.Supplier<Core.Config> read=()->{
             try{String k=key.getText().toString().trim();if(k.isEmpty())k=store.key(provider);
-                Core.Config config=new Core.Config(provider,endpoint.getText().toString(),model.getText().toString(),k);
+                Core.Config config=new Core.Config(provider,endpoint.getText().toString(),model.getText().toString(),k,reasoning[0]);
                 if(!config.model.equals(model.getText().toString()))model.setText(config.model);
                 return config;}
             catch(IllegalArgumentException ex){status.setText(ex.getMessage());return null;}
